@@ -1,0 +1,201 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { GullySheet, Segment, Stepper, Toggle } from '@/components/gully/shared';
+import { Label, PickList } from '@/components/gully/pickers';
+import { wicketAllowed, type InningsState, type MatchState } from '@/lib/engine/innings';
+import type { BallKind, MatchConfig, Wicket, WicketType } from '@/lib/engine/types';
+
+const TYPES: WicketType[] = ['Bowled', 'Caught', 'Caught (1T1H)', 'LBW', 'Stumped', 'Run out', 'Hit wicket'];
+const NEEDS_FIELDER: WicketType[] = ['Caught', 'Caught (1T1H)', 'Stumped', 'Run out'];
+
+export type SheetKind = 'wicket' | 'wd' | 'nb' | 'bye' | 'lb' | 'pen';
+const TITLES: Record<SheetKind, string> = { wicket: 'Wicket', wd: 'Wide', nb: 'No ball', bye: 'Byes', lb: 'Leg byes', pen: 'Penalty runs' };
+
+/** One sheet for wickets and for every kind of extra (an extra may also carry a wicket). */
+export function BallSheet({
+  kind,
+  cfg,
+  ms,
+  st,
+  onClose,
+  onSubmit,
+}: {
+  kind: SheetKind;
+  cfg: MatchConfig;
+  ms: MatchState;
+  st: InningsState;
+  onClose: () => void;
+  onSubmit: (kind: BallKind, runs: number, wicket?: Wicket) => void;
+}) {
+  const ballKind: BallKind = kind === 'wicket' ? 'run' : kind;
+  const [runs, setRuns] = useState(kind === 'bye' || kind === 'lb' ? 1 : kind === 'pen' ? 5 : 0);
+  const [withWicket, setWithWicket] = useState(kind === 'wicket');
+  const [type, setType] = useState<WicketType | null>(null);
+  const [fielder, setFielder] = useState<string | null>(null);
+  const [out, setOut] = useState<string | null>(null);
+
+  const types = TYPES.filter((t) => (t !== 'Caught (1T1H)' || cfg.rules.oneTipOneHand) && wicketAllowed(ballKind, t, st.freeHit));
+  const fielders = ms.squads[st.bowlingSide];
+  const keeper = cfg.keepers[st.bowlingSide];
+  const pickType = (t: WicketType) => {
+    setType(t);
+    setFielder(t === 'Stumped' && keeper ? keeper : null);
+    setOut(null);
+  };
+  const outName = type === 'Run out' ? out : st.striker;
+  const fielderNeeded = type === 'Caught' || type === 'Caught (1T1H)' || type === 'Stumped';
+  const ready = !withWicket || (!!type && !!outName && (!fielderNeeded || !!fielder));
+  const maxRuns = kind === 'wd' ? 4 : kind === 'nb' || kind === 'wicket' ? 6 : 4;
+  const minRuns = kind === 'bye' || kind === 'lb' ? 1 : 0;
+
+  const submit = () => {
+    const wicket: Wicket | undefined = withWicket && type && outName ? { type, out: outName, fielder: NEEDS_FIELDER.includes(type) ? (fielder ?? undefined) : undefined } : undefined;
+    onSubmit(ballKind, runs, wicket);
+  };
+
+  return (
+    <GullySheet open onClose={onClose} title={TITLES[kind]} description={st.freeHit ? 'Free hit — only a run out counts.' : undefined}>
+      {kind !== 'wicket' && (
+        <>
+          <Label>{kind === 'pen' ? 'Penalty runs' : kind === 'wd' ? 'Extra runs run besides the wide' : kind === 'nb' ? 'Runs off the bat' : 'Runs run'}</Label>
+          {kind === 'pen' ? (
+            <Stepper value={runs} onChange={setRuns} min={1} max={10} />
+          ) : (
+            <div className="chip-row">
+              {Array.from({ length: maxRuns - minRuns + 1 }, (_, i) => i + minRuns).map((r) => (
+                <Button key={r} variant="chip" data-active={runs === r} onClick={() => setRuns(r)}>
+                  {r}
+                </Button>
+              ))}
+            </div>
+          )}
+          {kind !== 'pen' && types.length > 0 && (
+            <div className="rule-row flex justify-between items-center">
+              <p>Wicket on this ball</p>
+              <Toggle label="Wicket on this ball" checked={withWicket} onChange={setWithWicket} />
+            </div>
+          )}
+        </>
+      )}
+
+      {withWicket && (
+        <>
+          <Label>How out</Label>
+          <PickList options={types} value={type} onChange={(v) => pickType(v as WicketType)} />
+          {type === 'Run out' && (
+            <>
+              <Label>Who is out</Label>
+              <PickList options={[st.striker, st.nonStriker].filter((n): n is string => !!n)} value={out} onChange={setOut} />
+              {kind === 'wicket' && (
+                <>
+                  <Label>Runs completed</Label>
+                  <div className="chip-row">
+                    {[0, 1, 2, 3].map((r) => (
+                      <Button key={r} variant="chip" data-active={runs === r} onClick={() => setRuns(r)}>
+                        {r}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {type && NEEDS_FIELDER.includes(type) && (
+            <>
+              <Label>{type === 'Stumped' ? 'Wicketkeeper' : type === 'Run out' ? 'Fielder (optional)' : 'Caught by'}</Label>
+              <PickList options={fielders} value={fielder} onChange={setFielder} />
+            </>
+          )}
+        </>
+      )}
+
+      <Button variant={withWicket ? 'destructive' : 'brand'} size="touch" className="w-full mt-7" disabled={!ready} onClick={submit}>
+        {withWicket ? 'Confirm wicket' : `Add ${TITLES[kind].toLowerCase()}`}
+      </Button>
+    </GullySheet>
+  );
+}
+
+export function RetireSheet({ st, onClose, onSubmit }: { st: InningsState; onClose: () => void; onSubmit: (batter: string, kind: 'hurt' | 'out') => void }) {
+  const [who, setWho] = useState<string | null>(null);
+  const [kind, setKind] = useState<'hurt' | 'out'>('hurt');
+  const canHurt = !st.lone;
+  return (
+    <GullySheet open onClose={onClose} title="Retire batsman">
+      <Label>Who retires?</Label>
+      <PickList options={[st.striker, st.nonStriker].filter((n): n is string => !!n)} value={who} onChange={setWho} />
+      <Label>Type</Label>
+      <Segment items={canHurt ? ['hurt', 'out'] : ['out']} value={canHurt ? kind : 'out'} onChange={(v) => setKind(v as 'hurt' | 'out')} />
+      <p className="text-xs text-muted-foreground">{(canHurt ? kind : 'out') === 'hurt' ? 'Retired hurt can come back later.' : 'Retired out counts as a wicket.'}</p>
+      <Button variant="brand" size="touch" className="w-full mt-6" disabled={!who} onClick={() => who && onSubmit(who, canHurt ? kind : 'out')}>
+        Retire
+      </Button>
+    </GullySheet>
+  );
+}
+
+export function OversSheet({ st, onClose, onSubmit }: { st: InningsState; onClose: () => void; onSubmit: (o: number) => void }) {
+  const [o, setO] = useState(st.oversLimit);
+  return (
+    <GullySheet open onClose={onClose} title="Change overs" description="Applies to this innings only.">
+      <div className="flat-card flex items-center justify-between">
+        <span className="text-sm font-bold">Overs</span>
+        <Stepper value={o} onChange={setO} min={Math.max(1, Math.ceil(st.balls / 6))} max={50} />
+      </div>
+      <Button variant="brand" size="touch" className="w-full mt-6" onClick={() => onSubmit(o)}>
+        Save
+      </Button>
+    </GullySheet>
+  );
+}
+
+export function SquadSheet({
+  cfg,
+  ms,
+  onClose,
+  onAdd,
+  onRemove,
+  inn,
+}: {
+  cfg: MatchConfig;
+  ms: MatchState;
+  inn: InningsState;
+  onClose: () => void;
+  onAdd: (side: 'A' | 'B', name: string) => void;
+  onRemove: (side: 'A' | 'B', name: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [side, setSide] = useState<'A' | 'B'>(inn.battingSide);
+  const used = new Set<string>([...ms.innings.flatMap((i) => [...i.batters.map((b) => b.name), ...i.bowlers.map((b) => b.name)]), ...(inn.striker ? [inn.striker] : []), ...(inn.nonStriker ? [inn.nonStriker] : []), ...(inn.bowler ? [inn.bowler] : [])]);
+  const all = new Set([...ms.squads.A, ...ms.squads.B].map((n) => n.toLowerCase()));
+  const add = () => {
+    const n = name.trim();
+    if (!n || all.has(n.toLowerCase())) return;
+    onAdd(side, n);
+    setName('');
+  };
+  return (
+    <GullySheet open onClose={onClose} title="Edit players" description="Add a late joiner or remove someone who has not played yet.">
+      {(['A', 'B'] as const).map((s) => (
+        <div key={s} className="mb-4">
+          <Label>{s === 'A' ? cfg.teamA : cfg.teamB} ({ms.squads[s].length})</Label>
+          <div className="chip-row">
+            {ms.squads[s].map((n) => (
+              <Button key={n} variant="chip" disabled={used.has(n) || ms.squads[s].length <= 2} onClick={() => onRemove(s, n)} title={used.has(n) ? 'Already played' : 'Remove'}>
+                {n} ✕
+              </Button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <Label>Add player</Label>
+      <Segment items={[cfg.teamA, cfg.teamB]} value={side === 'A' ? cfg.teamA : cfg.teamB} onChange={(v) => setSide(v === cfg.teamA ? 'A' : 'B')} />
+      <div className="flex gap-2">
+        <input className="field" placeholder="Player name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <Button variant="brand" onClick={add}>
+          Add
+        </Button>
+      </div>
+    </GullySheet>
+  );
+}
