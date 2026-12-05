@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { useNavigate } from '@tanstack/react-router';
 import { BarRow, ConfirmSheet, Empty, PageBar, Segment } from '@/components/gully/shared';
+import { PlayerAvatar } from '@/components/gully/avatar';
 import { pointsTable, resolveFixtures, tournamentLeaders } from '@/lib/engine/tournament';
 
 export const Route = createFileRoute('/tournaments/$id')({ component: TournamentPage });
@@ -103,7 +104,7 @@ function TournamentPage() {
             <div key={b.title} className="flat-card mb-4">
               <p className="font-extrabold text-sm mb-4">{b.title}</p>
               {b.list.slice(0, 5).map((x, i) => (
-                <BarRow key={x.name} label={`${i + 1}. ${x.name}`} value={x.value} max={b.list[0]!.value} right={x.value} tone={b.tone} />
+                <BarRow key={x.name} lead={<PlayerAvatar name={x.name} size={18} />} label={`${i + 1}. ${x.name}`} value={x.value} max={b.list[0]!.value} right={x.value} tone={b.tone} />
               ))}
               {!b.list.length && <p className="text-xs text-muted-foreground">Nothing yet.</p>}
             </div>

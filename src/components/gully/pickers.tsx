@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { PlayerAvatar } from './avatar';
 
 export function PickList({
   options,
@@ -21,6 +22,7 @@ export function PickList({
         const why = disabled?.(n);
         return (
           <Button key={n} variant="chip" data-active={value === n} disabled={!!why} title={why ?? undefined} onClick={() => onChange(n)}>
+            <PlayerAvatar name={n} size={18} bare />
             {n}
             {why ? <span className="text-[8px] opacity-70">· {why}</span> : null}
           </Button>

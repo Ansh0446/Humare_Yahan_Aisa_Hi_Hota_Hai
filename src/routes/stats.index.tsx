@@ -6,6 +6,7 @@ import { BarRow, Empty, SearchField, Segment } from '@/components/gully/shared';
 import { Label, PickList } from '@/components/gully/pickers';
 import { buildCareer, playerHeadToHead, teamHeadToHead, teamRecords, type Career } from '@/lib/engine/stats';
 import { oversLabel } from '@/lib/engine/innings';
+import { PlayerAvatar } from '@/components/gully/avatar';
 
 export const Route = createFileRoute('/stats/')({ component: Stats });
 
@@ -13,7 +14,8 @@ const TABS = ['Batting', 'Bowling', 'Leaders', 'Head-to-head'];
 
 function PlayerLink({ name }: { name: string }) {
   return (
-    <Link to="/stats/player/$name" params={{ name }} className="font-bold text-[11px]">
+    <Link to="/stats/player/$name" params={{ name }} className="font-bold text-[11px] inline-flex items-center gap-2">
+      <PlayerAvatar name={name} size={22} />
       {name}
     </Link>
   );
@@ -122,7 +124,7 @@ function Leaders({ career }: { career: Career[] }) {
           <div key={b.title} className="flat-card mb-4">
             <p className="font-extrabold text-sm mb-4">{b.title}</p>
             {top.map((x, i) => (
-              <BarRow key={x.c.name} label={`${i + 1}. ${x.c.name}`} value={x.v} max={top[0]!.v} right={`${x.v} ${b.unit}`} tone={b.tone ?? ''} />
+              <BarRow key={x.c.name} lead={<PlayerAvatar name={x.c.name} size={18} />} label={`${i + 1}. ${x.c.name}`} value={x.v} max={top[0]!.v} right={`${x.v} ${b.unit}`} tone={b.tone ?? ''} />
             ))}
           </div>
         );
@@ -158,7 +160,7 @@ function H2H() {
                 {th.winsX} <span className="text-muted-foreground text-lg">–</span> {th.winsY}
               </p>
               <p className="text-center text-[10px] text-muted-foreground mb-4">
-                {th.played} played{th.ties ? ` · ${th.ties} tied` : ''} · runs {th.runsX} vs {th.runsY}
+                {th.played} played{th.ties ? ` · ${th.ties} tied/drawn` : ''} · runs {th.runsX} vs {th.runsY}
               </p>
               {th.history.map((h) => (
                 <Link key={h.matchId} to="/match/$id" params={{ id: h.matchId }} className="block text-xs py-2 border-t border-border">

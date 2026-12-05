@@ -4,8 +4,8 @@ import { ArrowRight, Flame, Target, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { matchView } from '@/lib/hooks';
-import { buildDemo } from '@/lib/demo';
 import { Empty, MatchCard, Section } from '@/components/gully/shared';
+import { formatLabel } from '@/lib/engine/types';
 import { buildCareer } from '@/lib/engine/stats';
 import { pointsTable } from '@/lib/engine/tournament';
 
@@ -15,7 +15,6 @@ function Home() {
   const matches = useAppStore((s) => s.matches);
   const tournaments = useAppStore((s) => s.tournaments);
   const userName = useAppStore((s) => s.settings.userName);
-  const replaceAll = useAppStore((s) => s.mergeIn);
 
   const views = useMemo(() => matches.map(matchView), [matches]);
   const live = views.filter((v) => v.live);
@@ -35,16 +34,13 @@ function Home() {
         </div>
         <Empty
           title="Start your first match"
-          text="Set up two teams and begin scoring, or load sample data to look around."
+          text="Set up two teams and start scoring."
           action={
             <div className="flex flex-col gap-3 mt-5 items-center">
               <Button asChild variant="brand">
                 <Link to="/new-match">
                   New match <ArrowRight />
                 </Link>
-              </Button>
-              <Button variant="secondary" onClick={() => replaceAll(buildDemo())}>
-                Load demo data
               </Button>
             </div>
           }
@@ -64,7 +60,7 @@ function Home() {
         <Link key={v.rec.cfg.id} to="/live/$id" params={{ id: v.rec.cfg.id }} className="live-card mb-3">
           <div className="flex justify-between mb-4">
             <span className="live-badge">LIVE</span>
-            <span className="text-[10px] text-muted-foreground">{v.rec.cfg.overs} overs</span>
+            <span className="text-[10px] text-muted-foreground">{formatLabel(v.rec.cfg)}</span>
           </div>
           <p className="text-xs font-bold mb-1">
             {v.rec.cfg.teamA} vs {v.rec.cfg.teamB}

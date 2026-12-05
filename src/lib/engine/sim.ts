@@ -29,7 +29,7 @@ function pickBall(rand: () => number, strength: number): Omit<BallEv, 't' | 'inn
   return { kind: 'lb', runs: 1 };
 }
 
-const WICKETS: WicketType[] = ['Bowled', 'Caught', 'Caught', 'LBW', 'Run out', 'Stumped', 'Hit wicket'];
+const WICKETS: WicketType[] = ['Bowled', 'Caught', 'Caught', 'Caught behind', 'LBW', 'Run out', 'Stumped', 'Hit wicket'];
 
 /** Plays one innings with random outcomes, appending to `events`. Used for demo data and tests. */
 export function simulateInnings(cfg: MatchConfig, events: Ev[], inn: number, rand: () => number, strength = 1) {

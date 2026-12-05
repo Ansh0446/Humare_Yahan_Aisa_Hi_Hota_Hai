@@ -1,20 +1,25 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
+import { PhotoButton } from '@/components/gully/avatar';
 import { Label, PickList } from '@/components/gully/pickers';
 import { planInnings } from '@/lib/engine/innings';
 import { other, type MatchConfig, type Rules, type Side } from '@/lib/engine/types';
 import { resolveFixtures } from '@/lib/engine/tournament';
+import { coordsLabel, getPosition, mapLink, placeName, type Geo } from '@/lib/location';
+import { LocateFixed, MapPin, Map as MapIcon, X } from 'lucide-react';
+import { MapPicker } from '@/components/gully/map-picker';
 
 const search = z.object({ t: z.string().optional(), f: z.string().optional() });
 export const Route = createFileRoute('/new-match')({ validateSearch: search, component: NewMatch });
 
 const STEPS = ['Teams', 'Players', 'Overs', 'Rules', 'Toss', 'Openers'];
 const OVERS = [2, 3, 5, 6, 8, 10, 12, 15, 20];
+const TEST_OVERS = [30, 40, 50, 60, 80, 100];
 
 const makeId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -29,6 +34,12 @@ function NewMatch() {
   const [teamA, setTeamA] = useState(fixture?.teamA ?? '');
   const [teamB, setTeamB] = useState(fixture?.teamB ?? '');
   const [venue, setVenue] = useState('');
+  const [geo, setGeo] = useState<Geo | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const venueRef = useRef('');
+  const autoVenue = useRef(''); // last venue text we filled in ourselves
+  venueRef.current = venue;
   const [size, setSize] = useState(() => {
     const a = st.teams.find((t) => t.name === fixture?.teamA)?.players.length ?? 0;
     return Math.min(15, Math.max(a, 6));
@@ -37,9 +48,17 @@ function NewMatch() {
     A: st.teams.find((t) => t.name === fixture?.teamA)?.players ?? [],
     B: st.teams.find((t) => t.name === fixture?.teamB)?.players ?? [],
   }));
+  const [slotPhotos, setSlotPhotos] = useState<Record<Side, (string | null | undefined)[]>>({ A: [], B: [] });
   const [captains, setCaptains] = useState<Partial<Record<Side, string>>>({});
-  const [keepers, setKeepers] = useState<Partial<Record<Side, string>>>({});
+  const [format, setFormat] = useState<'limited' | 'test'>('limited');
+  const test = format === 'test' && !tournament;
   const [overs, setOvers] = useState(tournament?.overs ?? 5);
+  const pickFormat = (f: 'limited' | 'test') => {
+    if (f === format) return;
+    setFormat(f);
+    setOvers(f === 'test' ? 50 : 5);
+    setRules(f === 'test' ? { ...st.settings.defaultRules, bowlerLimit: 0 } : st.settings.defaultRules);
+  };
   const [rules, setRules] = useState<Rules>(st.settings.defaultRules);
   const [wideRuns, setWideRuns] = useState(st.settings.wideRuns);
   const [nbRuns, setNbRuns] = useState(st.settings.noBallRuns);
@@ -88,8 +107,9 @@ function NewMatch() {
     teamB: teamName('B'),
     squads: { A: squad('A'), B: squad('B') },
     captains,
-    keepers,
+    keepers: {},
     overs,
+    format: test ? 'test' : undefined,
     rules,
     wideRuns,
     noBallRuns: nbRuns,
@@ -99,7 +119,8 @@ function NewMatch() {
     potmMode: st.settings.potmMode,
     tournamentId: tournament?.id,
     fixtureId: fixture?.id,
-    venue: venue.trim() || undefined,
+    venue: venue.trim() || (geo ? coordsLabel(geo) : undefined),
+    venueGeo: geo ?? undefined,
     status: 'live',
     superOvers: [],
   });
@@ -108,11 +129,46 @@ function NewMatch() {
     const e = errors();
     if (e) return void toast.error(e);
     const cfg = buildCfg();
+    // photos picked in this form are saved under each player's final name
+    (['A', 'B'] as const).forEach((s) =>
+      cfg.squads[s].forEach((p, i) => {
+        const ph = slotPhotos[s][i];
+        if (ph) st.setPhoto(p, ph);
+      }),
+    );
     st.createMatch({ cfg, events: [{ t: 'start', inn: 1, striker, nonStriker: nonStriker || null, bowler }] });
     st.addTeam(cfg.teamA, cfg.squads.A);
     st.addTeam(cfg.teamB, cfg.squads.B);
     cfg.squads.A.concat(cfg.squads.B).forEach((p) => st.addPlayer(p));
     void nav({ to: '/live/$id', params: { id: cfg.id } });
+  };
+
+  /** Pins a position and fills the venue text (coordinates first, then the place name when internet allows). Never overwrites text the user typed. */
+  const applyGeo = async (g: Geo): Promise<boolean> => {
+    setGeo(g);
+    const coords = coordsLabel(g);
+    if (!venueRef.current.trim() || venueRef.current === autoVenue.current) {
+      setVenue(coords);
+      autoVenue.current = coords;
+      venueRef.current = coords;
+    }
+    const name = await placeName(g);
+    if (name && venueRef.current === coords && autoVenue.current === coords) {
+      setVenue(name);
+      autoVenue.current = name;
+    }
+    return !!name;
+  };
+
+  const useMyLocation = async () => {
+    setLocating(true);
+    try {
+      const named = await applyGeo(await getPosition());
+      toast.success(named ? 'Location added' : 'Location saved (place name needs internet)');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not get your location');
+    }
+    setLocating(false);
   };
 
   const doFlip = () => {
@@ -141,6 +197,13 @@ function NewMatch() {
       {step === 0 && (
         <>
           {tournament && fixture && <p className="rule-chip mb-4">{tournament.name} · {fixture.label}</p>}
+          {!tournament && (
+            <div className="mb-5">
+              <Label>Format</Label>
+              <Segment items={['T20 / limited overs', 'Test']} value={test ? 'Test' : 'T20 / limited overs'} onChange={(v) => pickFormat(v === 'Test' ? 'test' : 'limited')} />
+              {test && <p className="text-xs text-muted-foreground mt-2 leading-relaxed">Up to 4 innings. Total overs are shared by the whole match. Batting sides can declare. Chase it down to win, otherwise the higher total wins if all out, and it is a draw if overs run out.</p>}
+            </div>
+          )}
           {(['A', 'B'] as const).map((s) => (
             <div key={s} className="mb-5">
               <Label>Team {s}</Label>
@@ -169,6 +232,32 @@ function NewMatch() {
           ))}
           <Label>Venue (optional)</Label>
           <input className="field" placeholder="Ground / street" value={venue} onChange={(e) => setVenue(e.target.value)} />
+          <Button variant="secondary" className="w-full mt-2" onClick={useMyLocation} disabled={locating}>
+            <LocateFixed /> {locating ? 'Getting location…' : 'Use my current location'}
+          </Button>
+          <Button variant="secondary" className="w-full mt-2" onClick={() => setMapOpen(true)}>
+            <MapIcon /> {geo ? 'Adjust pin on map' : 'Pick on map'}
+          </Button>
+          <MapPicker
+            open={mapOpen}
+            onClose={() => setMapOpen(false)}
+            initial={geo}
+            onDone={(g) => {
+              setMapOpen(false);
+              void applyGeo(g);
+            }}
+          />
+          {geo && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground mt-2">
+              <MapPin size={13} className="text-emerald shrink-0" />
+              <a href={mapLink(geo)} target="_blank" rel="noreferrer" className="text-primary underline">
+                Pinned at {coordsLabel(geo)}
+              </a>
+              <button type="button" aria-label="Remove pinned location" className="ml-auto" onClick={() => setGeo(null)}>
+                <X size={14} />
+              </button>
+            </p>
+          )}
         </>
       )}
 
@@ -187,27 +276,38 @@ function NewMatch() {
             <div key={s} className="flat-card mt-4">
               <p className="font-extrabold text-sm mb-3">{teamName(s)}</p>
               {Array.from({ length: size }, (_, i) => (
-                <input
-                  key={i}
-                  list="pool"
-                  className="field mb-2"
-                  placeholder={`Player ${i + 1}`}
-                  aria-label={`${teamName(s)} player ${i + 1}`}
-                  value={names[s][i] ?? ''}
-                  onChange={(e) =>
-                    setNames((n) => {
-                      const copy = [...n[s]];
-                      while (copy.length <= i) copy.push('');
-                      copy[i] = e.target.value;
-                      return { ...n, [s]: copy };
-                    })
-                  }
-                />
+                <div key={i} className="flex items-center gap-2 mb-2">
+                  <PhotoButton
+                    name={(names[s][i] ?? '').trim()}
+                    size={40}
+                    value={slotPhotos[s][i] === null ? undefined : (slotPhotos[s][i] ?? st.photos[(names[s][i] ?? '').trim()])}
+                    onChange={(url) =>
+                      setSlotPhotos((p) => {
+                        const copy = [...p[s]];
+                        copy[i] = url;
+                        return { ...p, [s]: copy };
+                      })
+                    }
+                  />
+                  <input
+                    list="pool"
+                    className="field"
+                    placeholder={`Player ${i + 1}`}
+                    aria-label={`${teamName(s)} player ${i + 1}`}
+                    value={names[s][i] ?? ''}
+                    onChange={(e) =>
+                      setNames((n) => {
+                        const copy = [...n[s]];
+                        while (copy.length <= i) copy.push('');
+                        copy[i] = e.target.value;
+                        return { ...n, [s]: copy };
+                      })
+                    }
+                  />
+                </div>
               ))}
               <Label>Captain</Label>
               <PickList options={squad(s).filter(Boolean)} value={captains[s]} onChange={(v) => setCaptains({ ...captains, [s]: v })} />
-              <Label>Wicketkeeper</Label>
-              <PickList options={squad(s).filter(Boolean)} value={keepers[s]} onChange={(v) => setKeepers({ ...keepers, [s]: v })} />
             </div>
           ))}
         </>
@@ -215,16 +315,17 @@ function NewMatch() {
 
       {step === 2 && (
         <>
+          {test && <p className="text-sm text-muted-foreground mb-3">Total overs for the whole match (all innings together).</p>}
           <div className="chip-row">
-            {OVERS.map((o) => (
+            {(test ? TEST_OVERS : OVERS).map((o) => (
               <Button key={o} variant="chip" data-active={overs === o} onClick={() => setOvers(o)}>
                 {o}
               </Button>
             ))}
           </div>
           <div className="flat-card mt-6 flex items-center justify-between">
-            <span className="text-sm font-bold">Custom overs</span>
-            <Stepper value={overs} onChange={setOvers} min={1} max={50} />
+            <span className="text-sm font-bold">{test ? 'Custom total overs' : 'Custom overs'}</span>
+            <Stepper value={overs} onChange={setOvers} min={test ? 4 : 1} max={test ? 500 : 50} />
           </div>
         </>
       )}

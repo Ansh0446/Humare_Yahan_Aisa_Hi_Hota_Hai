@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { BallItem, WagonShot } from '@/lib/engine/innings';
 import type { MatchView } from '@/lib/hooks';
-import { sideName } from '@/lib/engine/types';
+import { formatLabel, sideName } from '@/lib/engine/types';
 
 export function Logo() {
   return (
@@ -238,7 +238,7 @@ export function MatchCard({ view, small = false }: { view: MatchView; small?: bo
     <>
       <div className="flex justify-between items-center mb-4">
         <span className="text-[9px] text-muted-foreground">
-          {new Date(cfg.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · {cfg.overs} overs
+          {new Date(cfg.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · {formatLabel(cfg)}
           {cfg.tournamentId ? ' · Tournament' : ''}
         </span>
         {live ? (
@@ -366,11 +366,14 @@ export function Ground({ shots = [], onPick }: { shots?: WagonShot[]; onPick?: (
   );
 }
 
-export function BarRow({ label, value, max, right, tone = '' }: { label: string; value: number; max: number; right: ReactNode; tone?: string }) {
+export function BarRow({ label, value, max, right, tone = '', lead }: { label: string; value: number; max: number; right: ReactNode; tone?: string; lead?: ReactNode }) {
   return (
     <div className="mb-5">
       <div className="flex justify-between text-[10px] mb-2">
-        <span>{label}</span>
+        <span className="flex items-center gap-1.5 min-w-0">
+          {lead}
+          <span className="truncate">{label}</span>
+        </span>
         <strong>{right}</strong>
       </div>
       <div className={cn('bar-track', tone)}>

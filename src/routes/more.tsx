@@ -2,11 +2,11 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, Users, Sparkles } from 'lucide-react';
+import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { exportData, useAppStore, type BackupData } from '@/lib/store';
 import { buildBackup, downloadFile, parseBackup, previewImport, type ImportPreview } from '@/lib/backup';
-import { buildDemo } from '@/lib/demo';
+import { AccountCard } from '@/components/gully/account';
 import { ConfirmSheet, GullySheet, PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
 
 export const Route = createFileRoute('/more')({ component: More });
@@ -30,7 +30,7 @@ function More() {
   const st = useAppStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<{ data: BackupData; preview: ImportPreview; at: number } | null>(null);
-  const [confirm, setConfirm] = useState<'clear' | 'demo' | 'replace' | null>(null);
+  const [confirm, setConfirm] = useState<'clear' | 'replace' | null>(null);
   const s = st.settings;
 
   const doExport = () => {
@@ -48,6 +48,7 @@ function More() {
   return (
     <>
       <PageBar title="More" back="/" />
+      <AccountCard />
       <div className="flat-card">
         <Row to="/tournaments" icon={Trophy} title="Tournaments" text="League and knockout with points table" />
         <Row to="/teams" icon={Users} title="Teams & players" text={`${st.teams.length} teams · ${st.players.length} players`} />
@@ -58,12 +59,6 @@ function More() {
       <Segment items={['system', 'light', 'dark']} value={st.theme} onChange={(v) => st.setTheme(v as 'system' | 'light' | 'dark')} />
 
       <p className="eyebrow mt-4 mb-2">Scoring</p>
-      <div className="rule-row flex justify-between items-center gap-3">
-        <div>
-          <p>Your name</p>
-        </div>
-        <input className="field" style={{ width: 150, minHeight: 38 }} value={s.userName} onChange={(e) => st.setSettings({ userName: e.target.value })} placeholder="Optional" />
-      </div>
       <div className="rule-row flex justify-between items-center gap-3">
         <div>
           <p>Ask shot direction</p>
@@ -110,14 +105,9 @@ function More() {
       </div>
 
       <p className="eyebrow mt-7 mb-2">Data</p>
-      <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" onClick={() => setConfirm('demo')}>
-          <Sparkles /> Load demo data
-        </Button>
-        <Button variant="secondary" className="text-destructive" onClick={() => setConfirm('clear')}>
-          <Trash2 /> Clear all
-        </Button>
-      </div>
+      <Button variant="secondary" className="w-full text-destructive" onClick={() => setConfirm('clear')}>
+        <Trash2 /> Clear all data
+      </Button>
       <p className="text-[10px] text-muted-foreground text-center mt-8 flex items-center justify-center gap-1">
         <Moon size={10} /> GullyScore · works offline
       </p>
@@ -144,7 +134,6 @@ function More() {
 
       <ConfirmSheet open={confirm === 'replace'} onClose={() => setConfirm(null)} title="Replace all data?" text="Everything currently on this phone is overwritten by the backup." confirmLabel="Replace" onConfirm={() => { if (pending) st.replaceAll(pending.data); setPending(null); setConfirm(null); toast.success('Backup restored'); }} />
       <ConfirmSheet open={confirm === 'clear'} onClose={() => setConfirm(null)} title="Delete everything?" text="All matches, teams, players and tournaments are removed. Export a backup first if you might want them." confirmLabel="Delete all" onConfirm={() => { st.clearAll(); setConfirm(null); toast('All data cleared'); }} />
-      <ConfirmSheet open={confirm === 'demo'} onClose={() => setConfirm(null)} title="Load demo data?" text="Adds four teams, six finished matches, a tournament and one live match to what you already have." confirmLabel="Add demo" danger={false} onConfirm={() => { st.mergeIn(buildDemo()); setConfirm(null); toast.success('Demo data added'); }} />
     </>
   );
 }

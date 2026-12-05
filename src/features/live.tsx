@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
-import { ChevronRight, MoreVertical, Undo2, ArrowLeftRight, UserRound } from 'lucide-react';
+import { ChevronRight, MoreVertical, Undo2, ArrowLeftRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { useMatchView, useRecord } from '@/lib/hooks';
 import { BallChip, ConfirmSheet, Empty, Ground, GullySheet, PageBar } from '@/components/gully/shared';
 import { Label, PickList } from '@/components/gully/pickers';
-import { availableBatters, bowlerStatus, getBat, getBowl, oversLabel, planInnings, crr } from '@/lib/engine/innings';
-import { sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
+import { testTarget, type MatchState, availableBatters, bowlerStatus, getBat, getBowl, oversLabel, planInnings, crr } from '@/lib/engine/innings';
+import { isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
+import { poolLeft, sideTotal } from '@/lib/engine/result';
 import { BallSheet, OversSheet, RetireSheet, SquadSheet, type SheetKind } from './live-sheets';
 import { cn } from '@/lib/utils';
+import { PlayerAvatar } from '@/components/gully/avatar';
 
-type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | null;
+type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | 'declare' | null;
+
+const testTargetFor = (ms: MatchState) => testTarget(ms.byInn, 4) ?? 0;
 
 export function LivePage({ id }: { id: string }) {
   const nav = useNavigate();
@@ -33,7 +37,8 @@ export function LivePage({ id }: { id: string }) {
   if (!cur) return <Empty title="Match not started" />;
 
   const d = (...evs: Ev[]) => store.dispatch(id, ...evs);
-  const ballsLeft = Math.max(0, cur.oversLimit * 6 - cur.balls);
+  const test = isTest(cfg);
+  const ballsLeft = Math.max(0, cur.maxBalls - cur.balls);
   const need = cur.target !== undefined ? Math.max(0, cur.target - cur.runs) : null;
   const rrr = need !== null && ballsLeft > 0 ? (need / ballsLeft) * 6 : 0;
   const bowl = cur.bowler ? getBowl(cur, cur.bowler) : undefined;
@@ -43,7 +48,7 @@ export function LivePage({ id }: { id: string }) {
   const nextInn = cur.inn + 1;
   const tieSO = result.winner === 'tie' && result.superOverAvailable;
   const soConfigured = cfg.superOvers.length > Math.floor((nextInn - 3) / 2);
-  const needNext = cur.finished && !ms.byInn[nextInn] && (cur.inn % 2 === 1 || (tieSO && soConfigured));
+  const needNext = cur.finished && !ms.byInn[nextInn] && (test ? !result.done : cur.inn % 2 === 1 || (tieSO && soConfigured));
   const finishedFinal = cur.finished && !needNext;
   const forced: 'next' | 'final' | 'batter' | 'bowler' | null = needNext ? 'next' : finishedFinal ? 'final' : cur.needBatter ? 'batter' : cur.needBowler ? 'bowler' : null;
   const forcedKey = `${cur.inn}-${cur.balls}-${cur.wickets}-${forced}`;
@@ -82,7 +87,9 @@ export function LivePage({ id }: { id: string }) {
     return (
       <div className="flex items-center justify-between py-1">
         <span className="flex items-center gap-2 text-sm font-bold min-w-0">
-          <UserRound size={14} className={strike ? 'text-primary' : 'text-muted-foreground'} />
+          <span className={cn('rounded-full', strike && 'ring-2 ring-primary')}>
+            <PlayerAvatar name={n} size={30} />
+          </span>
           <span className="truncate">{n}{strike ? '*' : ''}</span>
         </span>
         <span className="text-sm tabular-nums">
@@ -111,14 +118,23 @@ export function LivePage({ id }: { id: string }) {
       )}
 
       <div className="glass scoring-score rounded-3xl">
-        <p className="eyebrow mb-2">{cur.isSuper ? 'Super over' : `Innings ${cur.inn}`} · {cfg.teamA} v {cfg.teamB}</p>
+        <p className="eyebrow mb-2">{cur.isSuper ? 'Super over' : test ? `Test · Innings ${cur.inn} of 4` : `Innings ${cur.inn}`} · {cfg.teamA} v {cfg.teamB}</p>
         <p className="big-score number-tick" key={`${cur.runs}-${cur.wickets}`}>
           {cur.runs}
           <span>/{cur.wickets}</span>
         </p>
         <p className="text-xs text-muted-foreground mt-1">
-          {oversLabel(cur.balls)} / {cur.oversLimit} overs
+          {test ? `${oversLabel(cur.balls)} overs this innings · ${oversLabel(poolLeft(ms))} of ${cfg.overs} left in match` : `${oversLabel(cur.balls)} / ${cur.oversLimit} overs`}
         </p>
+        {test && cur.target === undefined && cur.inn > 1 && (
+          <p className="text-xs font-bold mt-1">
+            {(() => {
+              const mine = sideTotal(ms, cur.battingSide);
+              const theirs = sideTotal(ms, cur.bowlingSide);
+              return mine === theirs ? 'Scores level' : mine > theirs ? `${sideName(cfg, cur.battingSide)} lead by ${mine - theirs}` : `${sideName(cfg, cur.battingSide)} trail by ${theirs - mine}`;
+            })()}
+          </p>
+        )}
         <div className="score-metrics">
           <div>
             <strong>{crr(cur.runs, cur.balls).toFixed(2)}</strong>
@@ -165,7 +181,10 @@ export function LivePage({ id }: { id: string }) {
           </p>
         )}
         <div className="flex items-center justify-between border-t border-border pt-3 mt-2">
-          <span className="text-xs font-bold truncate">{cur.bowler ?? '—'}</span>
+          <span className="flex items-center gap-2 text-xs font-bold min-w-0">
+            {cur.bowler && <PlayerAvatar name={cur.bowler} size={24} />}
+            <span className="truncate">{cur.bowler ?? '—'}</span>
+          </span>
           <span className="text-xs tabular-nums text-muted-foreground">
             {bowl ? `${oversLabel(bowl.balls)}-${bowl.maidens}-${bowl.runs}-${bowl.wickets}` : '0.0-0-0-0'}
           </span>
@@ -197,7 +216,7 @@ export function LivePage({ id }: { id: string }) {
             </Button>
           ))}
         </div>
-        <div className="grid grid-cols-3 gap-2 touch-row">
+        <div className={cn('grid gap-2 touch-row', test ? 'grid-cols-4' : 'grid-cols-3')}>
           <Button variant="secondary" size="touch" onClick={() => { store.undo(id); toast('Last ball undone'); }}>
             <Undo2 /> Undo
           </Button>
@@ -207,6 +226,11 @@ export function LivePage({ id }: { id: string }) {
           <Button variant="destructive" size="touch" onClick={() => setSheet('wicket')}>
             Wicket
           </Button>
+          {test && (
+            <Button variant="secondary" size="touch" disabled={cur.inn === 4} onClick={() => setSheet('declare')}>
+              Declare
+            </Button>
+          )}
         </div>
       </div>
       {locked && !showForced && (
@@ -229,7 +253,7 @@ export function LivePage({ id }: { id: string }) {
         />
       )}
       {sheet === 'overs' && (
-        <OversSheet st={cur} onClose={() => setSheet(null)} onSubmit={(o) => { d({ t: 'setOvers', inn: cur.inn, overs: o }); setSheet(null); }} />
+        <OversSheet st={cur} test={test} total={cfg.overs} poolBalls={ms.pool} usedBefore={ms.pool - cur.maxBalls} onClose={() => setSheet(null)} onSubmit={(o) => { d({ t: 'setOvers', inn: cur.inn, overs: o }); setSheet(null); }} />
       )}
       {sheet === 'squad' && (
         <SquadSheet
@@ -242,7 +266,7 @@ export function LivePage({ id }: { id: string }) {
         />
       )}
 
-      <GullySheet open={sheet === 'shot'} onClose={() => setSheet(null)} title="Where did it go?" description="Tap the ground to place the shot — it feeds the wagon wheel.">
+      <GullySheet open={sheet === 'shot' && !showForced} onClose={() => setSheet(null)} title="Where did it go?" description="Tap the ground to place the shot — it feeds the wagon wheel.">
         <Ground onPick={(angle, dist) => { store.annotateLastBall(id, angle, dist); setTimeout(() => setSheet(null), 250); }} />
         <Button variant="secondary" size="touch" className="w-full" onClick={() => setSheet(null)}>
           Skip
@@ -257,13 +281,14 @@ export function LivePage({ id }: { id: string }) {
         <div className="sheet-list">
           <Button variant="ghost" onClick={() => setSheet('bowler')}>Change bowler</Button>
           <Button variant="ghost" onClick={() => setSheet('retire')}>Retire batsman</Button>
-          <Button variant="ghost" onClick={() => setSheet('overs')}>Change overs</Button>
+          <Button variant="ghost" onClick={() => setSheet('overs')}>{test ? 'Change total overs' : 'Change overs'}</Button>
           <Button variant="ghost" onClick={() => setSheet('squad')}>Edit players</Button>
           <Button variant="ghost" onClick={() => setSheet('end')}>End innings now</Button>
           <Button variant="ghost" className="text-destructive" onClick={() => setSheet('abandon')}>Abandon match (no result)</Button>
         </div>
       </GullySheet>
 
+      <ConfirmSheet open={sheet === 'declare'} onClose={() => setSheet(null)} title="Declare innings?" text={`${sideName(cfg, cur.battingSide)} close at ${cur.runs}/${cur.wickets} after ${oversLabel(cur.balls)} overs. The other side bats next.`} confirmLabel="Declare" danger={false} onConfirm={() => { d({ t: 'declare', inn: cur.inn }); setSheet(null); }} />
       <ConfirmSheet open={sheet === 'end'} onClose={() => setSheet(null)} title="End this innings?" text="The innings closes with the current score." confirmLabel="End innings" onConfirm={() => { d({ t: 'end', inn: cur.inn }); setSheet(null); }} />
       <ConfirmSheet open={sheet === 'abandon'} onClose={() => setSheet(null)} title="Abandon match?" text="It is saved as 'No result' and stays in your history." confirmLabel="Abandon" onConfirm={() => { store.patchCfg(id, { noResult: true }); finishMatch(); }} />
 
@@ -283,8 +308,12 @@ export function LivePage({ id }: { id: string }) {
       <GullySheet
         open={showForced && forced === 'next'}
         onClose={() => setDismissed(forcedKey)}
-        title={cur.inn === 1 ? 'Innings break' : 'Super over'}
-        description={`${sideName(cfg, cur.battingSide)} ${cur.runs}/${cur.wickets}. ${sideName(cfg, plan?.battingSide ?? cur.bowlingSide)} need ${cur.runs + 1} to win.`}
+        title={test ? `Innings ${cur.inn} ${cur.finishReason === 'declared' ? 'declared' : 'over'}` : cur.inn === 1 ? 'Innings break' : 'Super over'}
+        description={
+          test
+            ? `${sideName(cfg, cur.battingSide)} ${cur.runs}/${cur.wickets}. ${oversLabel(poolLeft(ms))} overs left in the match.${nextInn === 4 ? ` ${sideName(cfg, plan?.battingSide ?? cur.bowlingSide)} need ${testTargetFor(ms)} to win.` : ''}`
+            : `${sideName(cfg, cur.battingSide)} ${cur.runs}/${cur.wickets}. ${sideName(cfg, plan?.battingSide ?? cur.bowlingSide)} need ${cur.runs + 1} to win.`
+        }
       >
         {plan && (
           <>

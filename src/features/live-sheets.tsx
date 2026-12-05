@@ -5,8 +5,8 @@ import { Label, PickList } from '@/components/gully/pickers';
 import { wicketAllowed, type InningsState, type MatchState } from '@/lib/engine/innings';
 import type { BallKind, MatchConfig, Wicket, WicketType } from '@/lib/engine/types';
 
-const TYPES: WicketType[] = ['Bowled', 'Caught', 'Caught (1T1H)', 'LBW', 'Stumped', 'Run out', 'Hit wicket'];
-const NEEDS_FIELDER: WicketType[] = ['Caught', 'Caught (1T1H)', 'Stumped', 'Run out'];
+const TYPES: WicketType[] = ['Bowled', 'Caught', 'Caught (1T1H)', 'Caught behind', 'LBW', 'Stumped', 'Run out', 'Hit wicket'];
+const NEEDS_FIELDER: WicketType[] = ['Caught', 'Caught (1T1H)', 'Caught behind', 'Stumped', 'Run out'];
 
 export type SheetKind = 'wicket' | 'wd' | 'nb' | 'bye' | 'lb' | 'pen';
 const TITLES: Record<SheetKind, string> = { wicket: 'Wicket', wd: 'Wide', nb: 'No ball', bye: 'Byes', lb: 'Leg byes', pen: 'Penalty runs' };
@@ -36,14 +36,14 @@ export function BallSheet({
 
   const types = TYPES.filter((t) => (t !== 'Caught (1T1H)' || cfg.rules.oneTipOneHand) && wicketAllowed(ballKind, t, st.freeHit));
   const fielders = ms.squads[st.bowlingSide];
-  const keeper = cfg.keepers[st.bowlingSide];
   const pickType = (t: WicketType) => {
     setType(t);
-    setFielder(t === 'Stumped' && keeper ? keeper : null);
+    setFielder(null); // the keeper changes often in gully cricket, so it is asked every time
     setOut(null);
   };
   const outName = type === 'Run out' ? out : st.striker;
-  const fielderNeeded = type === 'Caught' || type === 'Caught (1T1H)' || type === 'Stumped';
+  const keeperWicket = type === 'Caught behind' || type === 'Stumped';
+  const fielderNeeded = type === 'Caught' || type === 'Caught (1T1H)' || keeperWicket;
   const ready = !withWicket || (!!type && !!outName && (!fielderNeeded || !!fielder));
   const maxRuns = kind === 'wd' ? 4 : kind === 'nb' || kind === 'wicket' ? 6 : 4;
   const minRuns = kind === 'bye' || kind === 'lb' ? 1 : 0;
@@ -102,7 +102,7 @@ export function BallSheet({
           )}
           {type && NEEDS_FIELDER.includes(type) && (
             <>
-              <Label>{type === 'Stumped' ? 'Wicketkeeper' : type === 'Run out' ? 'Fielder (optional)' : 'Caught by'}</Label>
+              <Label>{keeperWicket ? 'Who kept wicket?' : type === 'Run out' ? 'Fielder (optional)' : 'Caught by'}</Label>
               <PickList options={fielders} value={fielder} onChange={setFielder} />
             </>
           )}
@@ -134,13 +134,29 @@ export function RetireSheet({ st, onClose, onSubmit }: { st: InningsState; onClo
   );
 }
 
-export function OversSheet({ st, onClose, onSubmit }: { st: InningsState; onClose: () => void; onSubmit: (o: number) => void }) {
-  const [o, setO] = useState(st.oversLimit);
+export function OversSheet({
+  st,
+  test = false,
+  total = 0,
+  usedBefore = 0,
+  onClose,
+  onSubmit,
+}: {
+  st: InningsState;
+  test?: boolean;
+  total?: number;
+  poolBalls?: number;
+  usedBefore?: number;
+  onClose: () => void;
+  onSubmit: (o: number) => void;
+}) {
+  const [o, setO] = useState(test ? total : st.oversLimit);
+  const min = test ? Math.max(1, Math.ceil((usedBefore + st.balls) / 6)) : Math.max(1, Math.ceil(st.balls / 6));
   return (
-    <GullySheet open onClose={onClose} title="Change overs" description="Applies to this innings only.">
+    <GullySheet open onClose={onClose} title={test ? 'Change total overs' : 'Change overs'} description={test ? 'Overs for the whole match, shared by all innings.' : 'Applies to this innings only.'}>
       <div className="flat-card flex items-center justify-between">
         <span className="text-sm font-bold">Overs</span>
-        <Stepper value={o} onChange={setO} min={Math.max(1, Math.ceil(st.balls / 6))} max={50} />
+        <Stepper value={o} onChange={setO} min={min} max={test ? 500 : 50} />
       </div>
       <Button variant="brand" size="touch" className="w-full mt-6" onClick={() => onSubmit(o)}>
         Save

@@ -4,6 +4,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { ConfirmSheet, Empty, PageBar, TeamAvatar } from '@/components/gully/shared';
+import { PhotoButton, PlayerAvatar } from '@/components/gully/avatar';
 
 export const Route = createFileRoute('/teams')({ component: Teams });
 
@@ -13,6 +14,15 @@ function Teams() {
   const [adding, setAdding] = useState<Record<string, string>>({});
   const [del, setDel] = useState<string | null>(null);
   const [pool, setPool] = useState('');
+  const [poolPhoto, setPoolPhoto] = useState<string | null>(null);
+  const addToPool = () => {
+    const n = pool.trim();
+    if (!n) return;
+    st.addPlayer(n);
+    if (poolPhoto) st.setPhoto(n, poolPhoto);
+    setPool('');
+    setPoolPhoto(null);
+  };
 
   return (
     <>
@@ -37,6 +47,7 @@ function Teams() {
           <div className="chip-row">
             {t.players.map((p) => (
               <Button key={p} variant="chip" onClick={() => st.setTeamPlayers(t.name, t.players.filter((x) => x !== p))} aria-label={`Remove ${p}`}>
+                <PlayerAvatar name={p} size={18} bare />
                 {p} <X size={11} />
               </Button>
             ))}
@@ -68,19 +79,22 @@ function Teams() {
 
       <p className="eyebrow mt-7 mb-2">Player pool ({st.players.length})</p>
       <div className="flat-card">
-        <div className="flex gap-2 mb-3">
-          <input className="field" style={{ minHeight: 40 }} placeholder="Quick add a player" value={pool} onChange={(e) => setPool(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { st.addPlayer(pool); setPool(''); } }} />
-          <Button variant="secondary" onClick={() => { st.addPlayer(pool); setPool(''); }}>
+        <div className="flex items-center gap-2 mb-3">
+          <PhotoButton name={pool.trim()} size={40} value={poolPhoto ?? undefined} onChange={setPoolPhoto} />
+          <input className="field" style={{ minHeight: 40 }} placeholder="Quick add a player" value={pool} onChange={(e) => setPool(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addToPool()} />
+          <Button variant="secondary" onClick={addToPool}>
             Add
           </Button>
         </div>
-        <div className="chip-row">
-          {st.players.map((p) => (
-            <Button key={p} variant="chip" onClick={() => st.removePlayer(p)} aria-label={`Remove ${p} from pool`}>
-              {p} <X size={11} />
+        {st.players.map((p) => (
+          <div key={p} className="flex items-center gap-3 py-2 border-t border-border">
+            <PhotoButton name={p} size={38} />
+            <span className="flex-1 text-sm font-bold truncate">{p}</span>
+            <Button variant="ghost" size="icon" aria-label={`Remove ${p} from pool`} onClick={() => st.removePlayer(p)}>
+              <X />
             </Button>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
 
       <ConfirmSheet open={!!del} onClose={() => setDel(null)} title="Delete team?" text="Only the saved team is removed. Past matches keep their scorecards." confirmLabel="Delete" onConfirm={() => { if (del) st.removeTeam(del); setDel(null); }} />

@@ -13,6 +13,7 @@ export interface Preset extends Rules {
 }
 export interface Settings {
   userName: string;
+  userPhoto: string;
   potmMode: 'auto' | 'manual';
   wideRuns: number;
   noBallRuns: number;
@@ -24,6 +25,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   userName: '',
+  userPhoto: '',
   potmMode: 'auto',
   wideRuns: 1,
   noBallRuns: 1,
@@ -40,6 +42,9 @@ export interface BackupData {
   tournaments: Tournament[];
   presets: Preset[];
   settings?: Partial<Settings> | undefined;
+  photos?: Record<string, string> | undefined;
+  /** Deleted item ids -> time. Matches use the plain id, tournaments use `t:<id>`. Lets deletions survive a cloud merge. */
+  tombstones?: Record<string, number> | undefined;
 }
 
 type Theme = 'system' | 'light' | 'dark';
@@ -57,9 +62,15 @@ interface AppState {
   settings: Settings;
   setSettings: (patch: Partial<Settings>) => void;
   lastSaved: number;
+  tombstones: Record<string, number>;
+  /** Opaque version of the cloud row this phone last synced with (null = never). */
+  cloudVersion: string | null;
+  setCloudVersion: (v: string | null) => void;
 
   teams: SavedTeam[];
   players: string[];
+  photos: Record<string, string>;
+  setPhoto: (name: string, url: string | null) => void;
   addTeam: (name: string, players?: string[]) => void;
   setTeamPlayers: (name: string, players: string[]) => void;
   removeTeam: (name: string) => void;
@@ -91,6 +102,11 @@ interface AppState {
 }
 
 const stamp = () => ({ lastSaved: Date.now() });
+/** Drop tombstones for things that exist again (e.g. restored from a backup). */
+const liveTombstones = (t: Record<string, number>, d: { matches: MatchRecord[]; tournaments: Tournament[] }) => {
+  const alive = new Set([...d.matches.map((m) => m.cfg.id), ...d.tournaments.map((x) => `t:${x.id}`)]);
+  return Object.fromEntries(Object.entries(t).filter(([k]) => !alive.has(k)));
+};
 const uniq = (list: string[]) => [...new Set(list)];
 const mapMatch = (matches: MatchRecord[], id: string, fn: (r: MatchRecord) => MatchRecord) =>
   matches.map((m) => (m.cfg.id === id ? fn(m) : m));
@@ -105,9 +121,20 @@ export const useAppStore = create<AppState>()(
       settings: DEFAULT_SETTINGS,
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch }, ...stamp() })),
       lastSaved: 0,
+      tombstones: {},
+      cloudVersion: null,
+      setCloudVersion: (cloudVersion) => set({ cloudVersion }),
 
       teams: [],
       players: [],
+      photos: {},
+      setPhoto: (name, url) =>
+        set((s) => {
+          const photos = { ...s.photos };
+          if (url) photos[name] = url;
+          else delete photos[name];
+          return { photos, players: url ? uniq([...s.players, name]) : s.players, ...stamp() };
+        }),
       addTeam: (name, players = []) =>
         set((s) => {
           const n = name.trim();
@@ -135,7 +162,13 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const n = newName.trim();
           if (!n || n === oldName) return {};
+          const photos = { ...s.photos };
+          if (photos[oldName]) {
+            photos[n] = photos[oldName];
+            delete photos[oldName];
+          }
           return {
+            photos,
             players: uniq(s.players.map((p) => (p === oldName ? n : p))),
             teams: s.teams.map((t) => ({ ...t, players: t.players.map((p) => (p === oldName ? n : p)) })),
             ...stamp(),
@@ -143,6 +176,7 @@ export const useAppStore = create<AppState>()(
         }),
       removePlayer: (name) =>
         set((s) => ({
+          photos: Object.fromEntries(Object.entries(s.photos).filter(([k]) => k !== name)),
           players: s.players.filter((p) => p !== name),
           teams: s.teams.map((t) => ({ ...t, players: t.players.filter((p) => p !== name) })),
           ...stamp(),
@@ -177,11 +211,13 @@ export const useAppStore = create<AppState>()(
           matches: mapMatch(s.matches, id, (r) => ({ ...r, cfg: { ...r.cfg, status: 'completed', completedAt: Date.now() } })),
           ...stamp(),
         })),
-      deleteMatch: (id) => set((s) => ({ matches: s.matches.filter((m) => m.cfg.id !== id), ...stamp() })),
+      deleteMatch: (id) =>
+        set((s) => ({ matches: s.matches.filter((m) => m.cfg.id !== id), tombstones: { ...s.tombstones, [id]: Date.now() }, ...stamp() })),
 
       tournaments: [],
       addTournament: (t) => set((s) => ({ tournaments: [t, ...s.tournaments], ...stamp() })),
-      removeTournament: (id) => set((s) => ({ tournaments: s.tournaments.filter((t) => t.id !== id), ...stamp() })),
+      removeTournament: (id) =>
+        set((s) => ({ tournaments: s.tournaments.filter((t) => t.id !== id), tombstones: { ...s.tombstones, [`t:${id}`]: Date.now() }, ...stamp() })),
 
       presets: DEFAULT_PRESETS,
       addPreset: (p) => set((s) => ({ presets: [...s.presets.filter((x) => x.name !== p.name), p], ...stamp() })),
@@ -191,9 +227,11 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           teams: data.teams,
           players: data.players,
+          photos: data.photos ?? {},
           matches: data.matches,
           tournaments: data.tournaments,
           presets: data.presets,
+          tombstones: liveTombstones({ ...s.tombstones, ...(data.tombstones ?? {}) }, data),
           settings: { ...s.settings, ...(data.settings ?? {}) },
           ...stamp(),
         })),
@@ -206,14 +244,22 @@ export const useAppStore = create<AppState>()(
           return {
             teams: [...s.teams, ...data.teams.filter((t) => !teamNames.has(t.name))],
             players: uniq([...s.players, ...data.players]),
+            photos: { ...(data.photos ?? {}), ...s.photos },
             matches: [...s.matches, ...data.matches.filter((m) => !ids.has(m.cfg.id))].sort((a, b) => b.cfg.createdAt - a.cfg.createdAt),
             tournaments: [...s.tournaments, ...data.tournaments.filter((t) => !tids.has(t.id))],
             presets: [...s.presets, ...data.presets.filter((p) => !presetNames.has(p.name))],
+            tombstones: liveTombstones(s.tombstones, { matches: [...s.matches, ...data.matches], tournaments: [...s.tournaments, ...data.tournaments] }),
             ...stamp(),
           };
         }),
       clearAll: () =>
-        set(() => ({ teams: [], players: [], matches: [], tournaments: [], presets: DEFAULT_PRESETS, ...stamp() })),
+        set((s) => {
+          const now = Date.now();
+          const tombstones = { ...s.tombstones };
+          s.matches.forEach((m) => (tombstones[m.cfg.id] = now));
+          s.tournaments.forEach((t) => (tombstones[`t:${t.id}`] = now));
+          return { teams: [], players: [], photos: {}, matches: [], tournaments: [], presets: DEFAULT_PRESETS, tombstones, ...stamp() };
+        }),
     }),
     {
       name: 'gullyscore-v2',
@@ -229,8 +275,11 @@ export const useAppStore = create<AppState>()(
         welcomed: s.welcomed,
         settings: s.settings,
         lastSaved: s.lastSaved,
+        tombstones: s.tombstones,
+        cloudVersion: s.cloudVersion,
         teams: s.teams,
         players: s.players,
+        photos: s.photos,
         matches: s.matches,
         tournaments: s.tournaments,
         presets: s.presets,
@@ -241,5 +290,5 @@ export const useAppStore = create<AppState>()(
 
 export const exportData = (): BackupData => {
   const s = useAppStore.getState();
-  return { teams: s.teams, players: s.players, matches: s.matches, tournaments: s.tournaments, presets: s.presets, settings: s.settings };
+  return { teams: s.teams, players: s.players, photos: s.photos, matches: s.matches, tournaments: s.tournaments, presets: s.presets, settings: s.settings, tombstones: s.tombstones };
 };

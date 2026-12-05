@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableBatters, bowlerStatus, replay, undoLast } from './innings';
+import { availableBatters, bowlerStatus, replay, undoLast, wicketAllowed } from './innings';
 import { computeResult } from './result';
 import { buildCareer, mvpBreakdown, playerHeadToHead, playerOfMatch, teamHeadToHead, type PlayerMatchStats } from './stats';
 import { simulateMatch } from './sim';
@@ -163,6 +163,22 @@ describe('wickets', () => {
     expect(st.fielding['B2']!.catches).toBe(1);
     st = inn1(cfg, [start(), ball('run', 0, { type: 'Caught', out: 'A1', fielder: 'B1' })]);
     expect(st.batters[0]!.how).toBe('c & b B1');
+  });
+  it('caught behind and stumped name the keeper chosen at the time, and credit the keeper', () => {
+    const cfg = mk();
+    let st = inn1(cfg, [start(), ball('run', 0, { type: 'Caught behind', out: 'A1', fielder: 'B3' })]);
+    expect(st.batters[0]!.how).toBe('c †B3 b B1');
+    expect(st.fielding['B3']!.catches).toBe(1);
+    expect(st.bowlers[0]!.wickets).toBe(1);
+    st = inn1(cfg, [start(), ball('run', 0, { type: 'Stumped', out: 'A1', fielder: 'B2' })]);
+    expect(st.batters[0]!.how).toBe('st †B2 b B1');
+    expect(st.fielding['B2']!.stumpings).toBe(1);
+  });
+  it('caught behind is not allowed on a wide or on a free hit', () => {
+    expect(wicketAllowed('wd', 'Caught behind', false)).toBe(false);
+    expect(wicketAllowed('wd', 'Stumped', false)).toBe(true);
+    expect(wicketAllowed('run', 'Caught behind', true)).toBe(false);
+    expect(wicketAllowed('run', 'Caught behind', false)).toBe(true);
   });
   it('run out: bowler gets no wicket, new batter takes the vacated end', () => {
     const cfg = mk();

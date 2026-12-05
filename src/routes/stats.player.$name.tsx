@@ -6,6 +6,7 @@ import { econ, num } from '@/lib/hooks';
 import { Empty, PageBar } from '@/components/gully/shared';
 import { buildCareer } from '@/lib/engine/stats';
 import { oversLabel } from '@/lib/engine/innings';
+import { PhotoButton } from '@/components/gully/avatar';
 
 export const Route = createFileRoute('/stats/player/$name')({ component: Player });
 
@@ -26,6 +27,10 @@ function Player() {
   return (
     <>
       <PageBar title={name} back="/stats" />
+      <div className="flex flex-col items-center gap-2 mb-5">
+        <PhotoButton name={name} size={88} />
+        <p className="text-[10px] text-muted-foreground">Tap the picture to change the photo</p>
+      </div>
       <div className="flat-card">
         <p className="eyebrow mb-3">Batting · {c.matches} matches</p>
         <div className="grid grid-cols-4 gap-2">

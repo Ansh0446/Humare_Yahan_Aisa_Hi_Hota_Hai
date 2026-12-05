@@ -8,11 +8,13 @@ import { econ, fmtDateTime, sr, useMatchView, useRecord } from '@/lib/hooks';
 import { BarRow, Empty, Ground, GullySheet, PageBar, Segment, TeamAvatar, Worm, type WormSeries } from '@/components/gully/shared';
 import { allPartnerships, extrasTotal, oversLabel, type InningsState } from '@/lib/engine/innings';
 import { playerOfMatch, rankMvp } from '@/lib/engine/stats';
-import { sideName } from '@/lib/engine/types';
+import { isTest, sideName } from '@/lib/engine/types';
 import { downloadMatchPdf } from '@/lib/pdf';
 import { shareNode } from '@/lib/share';
+import { mapLink } from '@/lib/location';
 import { ShareCard } from '@/components/gully/share-card';
 import { PickList } from '@/components/gully/pickers';
+import { PlayerAvatar } from '@/components/gully/avatar';
 
 const TABS = ['Summary', 'Scorecard', 'Wagon wheel', 'Partnerships'];
 
@@ -40,8 +42,8 @@ export function MatchPage({ id }: { id: string }) {
   const main = ms.innings.filter((i) => !i.isSuper);
 
   const series: WormSeries[] = main.map((st, i) => ({
-    name: name(st.battingSide),
-    cls: i === 0 ? 'l1' : 'l2',
+    name: isTest(cfg) ? `${name(st.battingSide)} (inn ${st.inn})` : name(st.battingSide),
+    cls: st.battingSide === main[0]?.battingSide ? 'l1' : 'l2',
     points: [0, ...st.runsByOver, ...(st.balls % 6 ? [st.runs] : [])],
     wickets: st.fow.map((f) => Math.floor(Number(f.over)) + 1),
   }));
@@ -75,7 +77,19 @@ export function MatchPage({ id }: { id: string }) {
       <div className="flat-card">
         <div className="flex justify-between text-[10px] text-muted-foreground mb-3">
           <span>
-            {fmtDateTime(cfg.createdAt)} · {cfg.overs} ov{cfg.venue ? ` · ${cfg.venue}` : ''}
+            {fmtDateTime(cfg.createdAt)} · {isTest(cfg) ? `Test · ${cfg.overs} ov` : `${cfg.overs} ov`}
+            {cfg.venue && (
+              <>
+                {' · '}
+                {cfg.venueGeo ? (
+                  <a href={mapLink(cfg.venueGeo)} target="_blank" rel="noreferrer" className="text-primary underline">
+                    {cfg.venue}
+                  </a>
+                ) : (
+                  cfg.venue
+                )}
+              </>
+            )}
           </span>
           {cfg.edited && <span>Edited</span>}
         </div>
@@ -130,7 +144,10 @@ export function MatchPage({ id }: { id: string }) {
               <div className="flex justify-between items-start">
                 <div>
                   <p className="eyebrow">Player of the match</p>
-                  <p className="text-xl font-extrabold mt-1">{potm.name}</p>
+                  <p className="flex items-center gap-3 text-xl font-extrabold mt-2">
+                    <PlayerAvatar name={potm.name} size={48} />
+                    {potm.name}
+                  </p>
                   <p className="text-[10px] text-muted-foreground mt-1">
                     {potm.mode === 'manual' ? 'Picked manually' : 'Auto pick by MVP points'}
                     {potm.entry ? ` · ${potm.entry.points.total} pts` : ''}
@@ -163,7 +180,7 @@ export function MatchPage({ id }: { id: string }) {
           <p className="eyebrow mt-6 mb-3">MVP ranking</p>
           <div className="flat-card">
             {ranking.slice(0, 6).map((r, i) => (
-              <BarRow key={r.name} label={`${i + 1}. ${r.name}`} value={r.points.total} max={ranking[0]?.points.total ?? 1} right={`${r.points.total} pts`} tone={r.stats.side === 'B' ? 'blue' : ''} />
+              <BarRow key={r.name} lead={<PlayerAvatar name={r.name} size={18} />} label={`${i + 1}. ${r.name}`} value={r.points.total} max={ranking[0]?.points.total ?? 1} right={`${r.points.total} pts`} tone={r.stats.side === 'B' ? 'blue' : ''} />
             ))}
             {!ranking.length && <p className="text-xs text-muted-foreground">No data yet.</p>}
           </div>
@@ -194,9 +211,14 @@ export function MatchPage({ id }: { id: string }) {
                 {st.batters.map((b) => (
                   <tr key={b.name}>
                     <td>
-                      <span className="font-bold text-[11px]">{b.name}</span>
-                      <br />
-                      <span className="text-muted-foreground">{b.how || (b.out ? 'out' : 'not out')}</span>
+                      <span className="flex items-center gap-2">
+                        <PlayerAvatar name={b.name} size={26} />
+                        <span>
+                          <span className="font-bold text-[11px]">{b.name}</span>
+                          <br />
+                          <span className="text-muted-foreground">{b.how || (b.out ? 'out' : 'not out')}</span>
+                        </span>
+                      </span>
                     </td>
                     <td>
                       <strong>{b.runs}</strong>
@@ -226,7 +248,12 @@ export function MatchPage({ id }: { id: string }) {
               <tbody>
                 {st.bowlers.map((b) => (
                   <tr key={b.name}>
-                    <td className="font-bold text-[11px]">{b.name}</td>
+                    <td className="font-bold text-[11px]">
+                      <span className="flex items-center gap-2">
+                        <PlayerAvatar name={b.name} size={22} />
+                        {b.name}
+                      </span>
+                    </td>
                     <td>{oversLabel(b.balls)}</td>
                     <td>{b.maidens}</td>
                     <td>{b.runs}</td>

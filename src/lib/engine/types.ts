@@ -6,6 +6,7 @@ export type WicketType =
   | 'Bowled'
   | 'Caught'
   | 'Caught (1T1H)'
+  | 'Caught behind'
   | 'Run out'
   | 'Stumped'
   | 'LBW'
@@ -41,7 +42,10 @@ export interface MatchConfig {
   squads: Record<Side, string[]>;
   captains: Partial<Record<Side, string>>;
   keepers: Partial<Record<Side, string>>;
+  /** Limited overs: overs per innings. Test: total overs shared by the whole match. */
   overs: number;
+  /** 'test' = up to 4 innings, declare allowed, one shared overs pool. Missing = limited overs. */
+  format?: 'limited' | 'test' | undefined;
   rules: Rules;
   wideRuns: number;
   noBallRuns: number;
@@ -53,6 +57,7 @@ export interface MatchConfig {
   tournamentId?: string | undefined;
   fixtureId?: string | undefined;
   venue?: string | undefined;
+  venueGeo?: { lat: number; lng: number } | undefined;
   status: 'live' | 'completed';
   edited?: boolean | undefined;
   noResult?: boolean | undefined;
@@ -80,13 +85,16 @@ export type Ev =
   | { t: 'retire'; inn: number; batter: string; kind: 'hurt' | 'out' }
   | { t: 'setOvers'; inn: number; overs: number }
   | { t: 'squad'; inn: number; side: Side; name: string; op: 'add' | 'remove' }
-  | { t: 'end'; inn: number };
+  | { t: 'end'; inn: number }
+  | { t: 'declare'; inn: number };
 
 export interface MatchRecord {
   cfg: MatchConfig;
   events: Ev[];
 }
 
+export const isTest = (cfg: MatchConfig) => cfg.format === 'test';
+export const formatLabel = (cfg: MatchConfig) => (isTest(cfg) ? `Test · ${cfg.overs} overs total` : `${cfg.overs} overs`);
 export const sideName = (cfg: MatchConfig, side: Side) => (side === 'A' ? cfg.teamA : cfg.teamB);
 export const sideOf = (cfg: MatchConfig, name: string): Side | null =>
   cfg.squads.A.includes(name) ? 'A' : cfg.squads.B.includes(name) ? 'B' : null;

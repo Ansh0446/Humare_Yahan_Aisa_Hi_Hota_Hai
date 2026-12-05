@@ -312,7 +312,7 @@ export function teamHeadToHead(records: MatchRecord[], x: string, y: string): Te
       if (team === x) res.runsX += st.runs;
       else if (team === y) res.runsY += st.runs;
     }
-    let winner = 'Tied';
+    let winner = r.winType === 'draw' ? 'Drawn' : 'Tied';
     if (r.winner === 'A' || r.winner === 'B') {
       winner = sideName(cfg, r.winner);
       if (winner === x) res.winsX += 1;

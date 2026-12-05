@@ -5,7 +5,7 @@ export const BACKUP_VERSION = 1;
 
 const side = z.enum(['A', 'B']);
 const wicket = z.object({
-  type: z.enum(['Bowled', 'Caught', 'Caught (1T1H)', 'Run out', 'Stumped', 'LBW', 'Hit wicket']),
+  type: z.enum(['Bowled', 'Caught', 'Caught (1T1H)', 'Caught behind', 'Run out', 'Stumped', 'LBW', 'Hit wicket']),
   out: z.string(),
   fielder: z.string().optional(),
 });
@@ -27,6 +27,7 @@ const ev = z.discriminatedUnion('t', [
   z.object({ t: z.literal('setOvers'), inn: z.number(), overs: z.number() }),
   z.object({ t: z.literal('squad'), inn: z.number(), side, name: z.string(), op: z.enum(['add', 'remove']) }),
   z.object({ t: z.literal('end'), inn: z.number() }),
+  z.object({ t: z.literal('declare'), inn: z.number() }),
 ]);
 const cfg = z
   .object({
@@ -38,6 +39,7 @@ const cfg = z
     captains: z.object({ A: z.string().optional(), B: z.string().optional() }),
     keepers: z.object({ A: z.string().optional(), B: z.string().optional() }),
     overs: z.number(),
+    format: z.enum(['limited', 'test']).optional(),
     rules: z.object({ lastManStands: z.boolean(), oneTipOneHand: z.boolean(), bowlerLimit: z.number() }),
     wideRuns: z.number(),
     noBallRuns: z.number(),
@@ -74,6 +76,8 @@ const schema = z.object({
     tournaments: z.array(tournament),
     presets: z.array(z.object({ name: z.string(), lastManStands: z.boolean(), oneTipOneHand: z.boolean(), bowlerLimit: z.number() })),
     settings: z.record(z.unknown()).optional(),
+    photos: z.record(z.string()).optional(),
+    tombstones: z.record(z.number()).optional(),
   }),
 });
 

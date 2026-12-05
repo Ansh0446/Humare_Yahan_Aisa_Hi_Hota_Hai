@@ -1,4 +1,4 @@
-import { other, type BallEv, type BallKind, type Ev, type MatchConfig, type Side, type WicketType } from './types';
+import { isTest, other, type BallEv, type BallKind, type Ev, type MatchConfig, type Side, type WicketType } from './types';
 
 export const oversLabel = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 
@@ -65,6 +65,8 @@ export interface InningsState {
   squadSize: number;
   maxWickets: number;
   oversLimit: number;
+  /** Balls this innings may still use at most (Test: what is left of the shared pool when it began). */
+  maxBalls: number;
   target: number | undefined;
   runs: number;
   wickets: number;
@@ -102,6 +104,8 @@ export interface MatchState {
   byInn: Record<number, InningsState | undefined>;
   current: InningsState | null;
   squads: Record<Side, string[]>;
+  /** Test only: total balls in the shared pool. */
+  pool: number;
 }
 
 export const extrasTotal = (st: InningsState) =>
@@ -114,6 +118,7 @@ export const getBat = (st: InningsState, name: string) => st.batters.find((b) =>
 export const getBowl = (st: InningsState, name: string) => st.bowlers.find((b) => b.name === name);
 
 function inningsSide(cfg: MatchConfig, inn: number): Side {
+  if (isTest(cfg)) return inn % 2 === 1 ? cfg.battingFirst : other(cfg.battingFirst);
   if (inn <= 2) return inn === 1 ? cfg.battingFirst : other(cfg.battingFirst);
   const r = Math.floor((inn - 3) / 2);
   const first = cfg.superOvers[r]?.first ?? other(cfg.battingFirst);
@@ -132,9 +137,21 @@ function maxWicketsFor(cfg: MatchConfig, st: InningsState) {
   return Math.max(1, cfg.rules.lastManStands ? n : n - 1);
 }
 
-function createInnings(cfg: MatchConfig, inn: number, squads: Record<Side, string[]>, prev: InningsState | undefined): InningsState {
+/** Runs the side batting in `inn` must score to win in a Test's last innings (never below 1). */
+export function testTarget(byInn: Record<number, InningsState | undefined>, inn: number): number | undefined {
+  if (inn !== 4) return undefined;
+  const [a1, b1, a2] = [byInn[1], byInn[2], byInn[3]];
+  if (!a1 || !b1 || !a2) return undefined;
+  return Math.max(1, a1.runs + a2.runs - b1.runs + 1);
+}
+
+function createInnings(cfg: MatchConfig, inn: number, squads: Record<Side, string[]>, byInn: Record<number, InningsState | undefined>, pool: number): InningsState {
+  const test = isTest(cfg);
+  const prev = byInn[inn - 1];
   const battingSide = inningsSide(cfg, inn);
-  const isSuper = inn > 2;
+  const isSuper = !test && inn > 2;
+  const used = test ? Object.values(byInn).reduce((n, x) => n + (x && x.inn < inn ? x.balls : 0), 0) : 0;
+  const maxBalls = test ? Math.max(0, pool - used) : (isSuper ? 1 : cfg.overs) * 6;
   const squadSize = isSuper ? soTrio(cfg, inn).length : squads[battingSide].length;
   const st: InningsState = {
     inn,
@@ -143,8 +160,9 @@ function createInnings(cfg: MatchConfig, inn: number, squads: Record<Side, strin
     bowlingSide: other(battingSide),
     squadSize,
     maxWickets: 1,
-    oversLimit: isSuper ? 1 : cfg.overs,
-    target: inn % 2 === 0 && prev ? prev.runs + 1 : undefined,
+    oversLimit: Math.ceil(maxBalls / 6),
+    maxBalls,
+    target: test ? testTarget(byInn, inn) : inn % 2 === 0 && prev ? prev.runs + 1 : undefined,
     runs: 0,
     wickets: 0,
     balls: 0,
@@ -229,8 +247,10 @@ function dismissalText(type: WicketType, bowler: string, fielder: string | undef
       return fielder && fielder === bowler ? `c & b ${bowler}` : `c ${fielder ?? '?'} b ${bowler}`;
     case 'Caught (1T1H)':
       return `c ${fielder ?? '?'} b ${bowler} (1T1H)`;
+    case 'Caught behind':
+      return `c †${fielder ?? '?'} b ${bowler}`;
     case 'Stumped':
-      return `st ${fielder ?? '?'} b ${bowler}`;
+      return `st †${fielder ?? '?'} b ${bowler}`;
     case 'LBW':
       return `lbw b ${bowler}`;
     case 'Hit wicket':
@@ -278,7 +298,7 @@ function checkFinish(st: InningsState) {
   if (st.finished || !st.started) return;
   if (st.target !== undefined && st.runs >= st.target) finish(st, 'chased');
   else if (st.wickets >= st.maxWickets) finish(st, 'allout');
-  else if (st.balls >= st.oversLimit * 6) finish(st, 'overs');
+  else if (st.balls >= st.maxBalls) finish(st, 'overs');
 }
 
 function labelFor(e: BallEv, wicket: boolean): string {
@@ -467,7 +487,7 @@ function applyBall(cfg: MatchConfig, st: InningsState, e: BallEv, squads: Record
     if (w.type !== 'Run out') bs.wickets += 1;
     if (w.fielder) {
       const f = fieldOf(st, w.fielder);
-      if (w.type === 'Caught' || w.type === 'Caught (1T1H)') f.catches += 1;
+      if (w.type === 'Caught' || w.type === 'Caught (1T1H)' || w.type === 'Caught behind') f.catches += 1;
       else if (w.type === 'Run out') f.runouts += 1;
       else if (w.type === 'Stumped') f.stumpings += 1;
     }
@@ -507,10 +527,11 @@ export function replay(cfg: MatchConfig, events: Ev[]): MatchState {
   const squads: Record<Side, string[]> = { A: [...cfg.squads.A], B: [...cfg.squads.B] };
   const byInn: Record<number, InningsState | undefined> = {};
   let current: InningsState | null = null;
+  let pool = cfg.overs * 6;
 
   for (const e of events) {
     if (e.t === 'start') {
-      const st = createInnings(cfg, e.inn, squads, byInn[e.inn - 1]);
+      const st = createInnings(cfg, e.inn, squads, byInn, pool);
       byInn[e.inn] = st;
       current = st;
       st.striker = e.striker;
@@ -570,8 +591,17 @@ export function replay(cfg: MatchConfig, events: Ev[]): MatchState {
         break;
       }
       case 'setOvers':
-        st.oversLimit = Math.max(1, e.overs);
-        if (st.finished && st.finishReason === 'overs' && st.balls < st.oversLimit * 6) {
+        if (isTest(cfg)) {
+          // Test: the number is the whole match's overs, this innings gets what the earlier ones left over
+          pool = Math.max(6, e.overs * 6);
+          const used = Object.values(byInn).reduce((n, x) => n + (x && x.inn < st.inn ? x.balls : 0), 0);
+          st.maxBalls = Math.max(st.balls, pool - used);
+          st.oversLimit = Math.ceil(st.maxBalls / 6);
+        } else {
+          st.oversLimit = Math.max(1, e.overs);
+          st.maxBalls = st.oversLimit * 6;
+        }
+        if (st.finished && st.finishReason === 'overs' && st.balls < st.maxBalls) {
           st.finished = false;
           st.finishReason = '';
         }
@@ -594,18 +624,24 @@ export function replay(cfg: MatchConfig, events: Ev[]): MatchState {
       case 'end':
         finish(st, 'ended');
         break;
+      case 'declare':
+        if (st.started) finish(st, 'declared');
+        break;
     }
     checkFinish(st);
   }
   const innings = Object.values(byInn)
     .filter((x): x is InningsState => !!x)
     .sort((a, b) => a.inn - b.inn);
-  return { innings, byInn, current, squads };
+  return { innings, byInn, current, squads, pool };
 }
 
 /** Remove the last ball and everything after it (new batter / new bowler picks). */
 export function undoLast(events: Ev[]): Ev[] {
   const out = [...events];
+  const lastE = out.at(-1);
+  // taking back a declaration / early end only reopens that innings
+  if (lastE?.t === 'declare' || lastE?.t === 'end') return out.slice(0, -1);
   while (out.length) {
     const e = out.pop();
     if (e?.t === 'ball') return out;
@@ -632,7 +668,7 @@ export interface InningsPlan {
 export function planInnings(cfg: MatchConfig, squads: Record<Side, string[]>, inn: number): InningsPlan {
   const battingSide = inningsSide(cfg, inn);
   const bowlingSide = other(battingSide);
-  const isSuper = inn > 2;
+  const isSuper = !isTest(cfg) && inn > 2;
   const r = Math.floor((inn - 3) / 2);
   return {
     inn,

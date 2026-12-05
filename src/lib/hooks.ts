@@ -2,7 +2,7 @@ import { format } from 'date-fns';
 import { useMemo } from 'react';
 import { oversLabel, replay, type InningsState, type MatchState } from './engine/innings';
 import { computeResult, liveSummary, type MatchResult } from './engine/result';
-import type { MatchRecord, Side } from './engine/types';
+import { isTest, type MatchRecord, type Side } from './engine/types';
 import { useAppStore } from './store';
 
 const cache = new WeakMap<MatchRecord, MatchState>();
@@ -40,7 +40,12 @@ export function matchView(rec: MatchRecord): MatchView {
   const ms = replayRec(rec);
   const result = computeResult(rec.cfg, ms);
   const mk = (side: Side): SideScore => {
-    const inn = ms.innings.find((i) => !i.isSuper && i.battingSide === side && i.started);
+    const all = ms.innings.filter((i) => !i.isSuper && i.battingSide === side && i.started);
+    const inn = isTest(rec.cfg) ? all.at(-1) : all[0];
+    if (isTest(rec.cfg) && inn) {
+      const text = all.map((i) => `${i.runs}/${i.wickets}${i.finishReason === 'declared' ? 'd' : ''}`).join(' & ');
+      return { inn, text, overs: oversLabel(all.reduce((n, i) => n + i.balls, 0)) };
+    }
     return inn
       ? { inn, text: `${inn.runs}/${inn.wickets}`, overs: oversLabel(inn.balls) }
       : { inn: undefined, text: rec.cfg.status === 'live' ? 'Yet to bat' : '—', overs: '' };

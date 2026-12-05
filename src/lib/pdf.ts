@@ -3,8 +3,10 @@ import * as AT from 'jspdf-autotable';
 import { allPartnerships, extrasTotal, oversLabel } from './engine/innings';
 import { playerOfMatch, rankMvp } from './engine/stats';
 import { pointsTable, type Tournament } from './engine/tournament';
-import { sideName, type MatchRecord } from './engine/types';
+import { formatLabel, sideName, type MatchRecord } from './engine/types';
 import { matchView, fmtDateTime, sr, econ } from './hooks';
+import { useAppStore } from './store';
+import { mapLink } from './location';
 
 const INK: [number, number, number] = [15, 21, 36];
 const GREEN: [number, number, number] = [32, 140, 80];
@@ -18,11 +20,25 @@ const autoTable: AutoTableFn =
     throw new Error('jspdf-autotable failed to load');
   }) as AutoTableFn);
 
-export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: MatchRecord[] = []): jsPDF {
+export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: MatchRecord[] = [], photosIn?: Record<string, string>): jsPDF {
   const view = matchView(rec);
   const { ms, result } = view;
   const cfg = rec.cfg;
   const doc = new jsPDF({ unit: 'pt', format: 'a4' }) as Doc;
+  const photos = photosIn ?? useAppStore.getState().photos;
+  /** draws a photo clipped to a circle */
+  const roundPhoto = (photo: string, x: number, y: number, size: number) => {
+    const d = doc as unknown as { saveGraphicsState: () => void; restoreGraphicsState: () => void; clip: () => void; discardPath: () => void };
+    d.saveGraphicsState();
+    try {
+      doc.circle(x + size / 2, y + size / 2, size / 2, null);
+      d.clip();
+      d.discardPath();
+      doc.addImage(photo, 'JPEG', x, y, size, size);
+    } finally {
+      d.restoreGraphicsState();
+    }
+  };
   const W = doc.internal.pageSize.getWidth();
   const M = 36;
   let y = 0;
@@ -38,7 +54,8 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
     doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...INK).text(text, M, y);
     y += 8;
   };
-  const table = (head: string[], body: (string | number)[][], opts: { widths?: number[]; fill?: [number, number, number] } = {}) => {
+  /** photoCol: the first column holds player names; draw each player's photo before the name */
+  const table = (head: string[], body: (string | number)[][], opts: { widths?: number[]; fill?: [number, number, number]; photoCol?: boolean } = {}) => {
     autoTable(doc, {
       startY: y,
       head: [head],
@@ -47,7 +64,20 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
       styles: { fontSize: 8.5, cellPadding: 4, textColor: INK },
       headStyles: { fillColor: opts.fill ?? INK, textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [244, 247, 251] },
-      columnStyles: Object.fromEntries((opts.widths ?? []).map((w, i) => [i, { cellWidth: w }])),
+      columnStyles: Object.fromEntries(
+        (opts.widths ?? []).map((w, i) => [i, i === 0 && opts.photoCol ? { cellWidth: w + 18, cellPadding: { top: 4, bottom: 4, right: 4, left: 24 } } : { cellWidth: w }]),
+      ),
+      didDrawCell: (d: { section: string; column: { index: number }; cell: { raw: unknown; x: number; y: number; height: number } }) => {
+        if (!opts.photoCol || d.section !== 'body' || d.column.index !== 0) return;
+        const photo = photos[String(d.cell.raw)];
+        if (photo) {
+          try {
+            roundPhoto(photo, d.cell.x + 4, d.cell.y + (d.cell.height - 16) / 2, 16);
+          } catch {
+            /* a damaged photo should never break the report */
+          }
+        }
+      },
     });
     y = after();
   };
@@ -56,7 +86,17 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
   doc.setFillColor(...INK).rect(0, 0, W, 78, 'F');
   doc.setTextColor(179, 246, 91).setFont('helvetica', 'bold').setFontSize(11).text('GULLYSCORE · MATCH REPORT', M, 28);
   doc.setTextColor(255).setFontSize(18).text(`${cfg.teamA} vs ${cfg.teamB}`, M, 52);
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(200, 208, 222).text(`${fmtDateTime(cfg.createdAt)}${cfg.venue ? ' · ' + cfg.venue : ''}`, M, 68);
+  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(200, 208, 222);
+  const when = `${fmtDateTime(cfg.createdAt)}${cfg.venue ? ' · ' : ''}`;
+  doc.text(when, M, 68);
+  if (cfg.venue) {
+    const x = M + doc.getTextWidth(when);
+    if (cfg.venueGeo) {
+      doc.setTextColor(179, 246, 91).textWithLink(cfg.venue, x, 68, { url: mapLink(cfg.venueGeo) });
+    } else {
+      doc.text(cfg.venue, x, 68);
+    }
+  }
   y = 100;
 
   doc.setTextColor(...GREEN).setFont('helvetica', 'bold').setFontSize(14).text(view.live ? view.summary : result.text, M, y);
@@ -64,33 +104,43 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
   const tossWon = sideName(cfg, cfg.tossWinner);
   const rules = [cfg.rules.lastManStands && 'Last man stands', cfg.rules.oneTipOneHand && 'One tip one hand', cfg.rules.bowlerLimit > 0 ? `Bowler limit ${cfg.rules.bowlerLimit} ov` : 'No bowler limit'].filter(Boolean).join(' · ');
   doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...GREY);
-  doc.text(`${cfg.overs} overs · Toss: ${tossWon} chose to ${cfg.tossChoice} · Wide ${cfg.wideRuns}, no-ball ${cfg.noBallRuns}`, M, y);
+  doc.text(`${formatLabel(cfg)} · Toss: ${tossWon} chose to ${cfg.tossChoice} · Wide ${cfg.wideRuns}, no-ball ${cfg.noBallRuns}`, M, y);
   y += 12;
   doc.text(`Rules: ${rules}${tournament ? ' · ' + tournament.name : ''}${cfg.edited ? ' · edited' : ''}`, M, y);
   y += 18;
 
   const potm = playerOfMatch(cfg, ms);
   if (potm) {
-    doc.setFillColor(238, 248, 226).roundedRect(M, y - 4, W - 2 * M, 38, 8, 8, 'F');
-    doc.setTextColor(...INK).setFont('helvetica', 'bold').setFontSize(11).text(`Player of the match: ${potm.name}`, M + 12, y + 12);
+    doc.setFillColor(238, 248, 226).roundedRect(M, y - 4, W - 2 * M, 46, 8, 8, 'F');
+    const pPhoto = photos[potm.name];
+    let tx = M + 12;
+    if (pPhoto) {
+      try {
+        roundPhoto(pPhoto, M + 8, y, 34);
+        tx = M + 50;
+      } catch {
+        /* ignore a damaged photo */
+      }
+    }
+    doc.setTextColor(...INK).setFont('helvetica', 'bold').setFontSize(11).text(`Player of the match: ${potm.name}`, tx, y + 12);
     const e = potm.entry;
     doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...GREY).text(
       `${potm.mode === 'manual' ? 'Picked manually' : 'Auto pick by MVP points'}${e ? ` · ${e.points.total} pts (bat ${e.points.batting}, bowl ${e.points.bowling}, field ${e.points.fielding})` : ''}`,
-      M + 12,
+      tx,
       y + 26,
     );
-    y += 54;
+    y += 62;
   }
 
   for (const st of ms.innings) {
     need(120);
     const team = sideName(cfg, st.battingSide);
-    heading(`${st.isSuper ? 'Super over' : `Innings ${st.inn}`} · ${team}  ${st.runs}/${st.wickets} (${oversLabel(st.balls)} ov)`);
+    heading(`${st.isSuper ? 'Super over' : `Innings ${st.inn}`} · ${team}  ${st.runs}/${st.wickets} (${oversLabel(st.balls)} ov)${st.finishReason === 'declared' ? ' declared' : ''}`);
     const pool = st.isSuper ? st.batters.map((b) => b.name) : ms.squads[st.battingSide];
     table(
       ['Batter', 'Dismissal', 'R', 'B', '4s', '6s', 'SR'],
       st.batters.map((b) => [b.name, b.how || (b.out ? 'out' : 'not out'), b.runs, b.balls, b.fours, b.sixes, sr(b.runs, b.balls)]),
-      { widths: [110, 190, 30, 30, 30, 30, 45] },
+      { widths: [92, 190, 30, 30, 30, 30, 45], photoCol: true },
     );
     const x = st.extras;
     doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...INK);
@@ -105,7 +155,7 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
     table(
       ['Bowler', 'O', 'M', 'R', 'W', 'Econ', 'Dots', 'Wd', 'Nb'],
       st.bowlers.map((b) => [b.name, oversLabel(b.balls), b.maidens, b.runs, b.wickets, econ(b.runs, b.balls), b.dots, b.wides, b.noballs]),
-      { widths: [150, 40, 30, 35, 30, 45, 40, 30, 30], fill: GREEN },
+      { widths: [132, 40, 30, 35, 30, 45, 40, 30, 30], fill: GREEN, photoCol: true },
     );
     if (st.fow.length) {
       need(30);
@@ -131,7 +181,7 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
     table(
       ['Player', 'Batting', 'Bowling', 'Fielding', 'Total'],
       rank.map((r) => [r.name, r.points.batting, r.points.bowling, r.points.fielding, r.points.total]),
-      { widths: [180, 70, 70, 70, 70] },
+      { widths: [162, 70, 70, 70, 70], photoCol: true },
     );
   }
 

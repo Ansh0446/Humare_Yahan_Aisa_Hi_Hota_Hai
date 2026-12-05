@@ -3,8 +3,9 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { Toaster } from 'sonner';
 import { BarChart3, Home, MoreHorizontal, Plus, Swords } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
-import { Button } from '@/components/ui/button';
-import { GullySheet, Logo, Skeletons } from './shared';
+import { Logo, Skeletons } from './shared';
+import { PlayerAvatar } from './avatar';
+import { ProfileSheet, SyncChoiceSheet, useCloudSync } from './account';
 
 function useTheme() {
   const theme = useAppStore((s) => s.theme);
@@ -32,9 +33,11 @@ const NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const welcomed = useAppStore((s) => s.welcomed);
-  const welcome = useAppStore((s) => s.welcome);
+  const userName = useAppStore((s) => s.settings.userName);
+  const userPhoto = useAppStore((s) => s.settings.userPhoto);
   const path = useRouterState({ select: (s) => s.location.pathname });
   useTheme();
+  useCloudSync(ready);
 
   useEffect(() => {
     void Promise.resolve(useAppStore.persist.rehydrate()).then(() => setReady(true));
@@ -52,6 +55,11 @@ export function Shell({ children }: { children: ReactNode }) {
         {path === '/' && (
           <header className="app-header" style={{ margin: '0 -22px' }}>
             <Logo />
+            {(userName || userPhoto) && (
+              <Link to="/more" aria-label="Profile" className="flex items-center gap-2 text-sm font-medium">
+                <PlayerAvatar name={userName || 'Me'} size={32} photo={userPhoto || undefined} />
+              </Link>
+            )}
           </header>
         )}
         {ready ? children : <Skeletons n={3} />}
@@ -76,14 +84,8 @@ export function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
       )}
-      <GullySheet open={ready && !welcomed} onClose={welcome} title="Welcome to GullyScore">
-        <p className="text-sm text-muted-foreground mb-5 leading-relaxed">
-          Score gully matches ball by ball, with your own rules. Everything is saved on this phone and works offline. Back it up from More → Backup now and then.
-        </p>
-        <Button variant="brand" size="touch" className="w-full" onClick={welcome}>
-          Let's play
-        </Button>
-      </GullySheet>
+      <ProfileSheet open={ready && !welcomed} />
+      {ready && <SyncChoiceSheet />}
       <Toaster position="top-center" theme="system" />
     </div>
   );
