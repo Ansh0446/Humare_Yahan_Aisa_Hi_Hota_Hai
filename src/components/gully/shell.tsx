@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Toaster } from 'sonner';
 import { BarChart3, Home, MoreHorizontal, Plus, Swords } from 'lucide-react';
@@ -30,6 +30,8 @@ const NAV = [
   { to: '/more', label: 'More', icon: MoreHorizontal },
 ] as const;
 
+const navIndex = (p: string) => NAV.findIndex((n) => (n.to === '/' ? p === '/' : p.startsWith(n.to)));
+
 export function Shell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const welcomed = useAppStore((s) => s.welcomed);
@@ -49,6 +51,20 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const hideNav = path.startsWith('/live/') || path === '/new-match';
 
+  // Slide pages in the direction of travel when the person switches tabs (first load and sub-pages do not animate)
+  const pageKey = path === '/' ? '/' : `/${path.split('/')[1] ?? ''}`;
+  const idx = navIndex(path);
+  const last = useRef({ key: pageKey, idx });
+  const dir = useRef('');
+  if (last.current.key !== pageKey) {
+    dir.current = idx >= 0 && last.current.idx >= 0 ? (idx > last.current.idx ? 'r' : 'l') : 'f';
+    last.current = { key: pageKey, idx };
+  }
+  // the frosted pill sits behind the active tab; New has its own glowing bubble, so it hides there
+  const pillIdx = idx === 2 ? -1 : idx;
+  const lastPill = useRef(0);
+  if (pillIdx >= 0) lastPill.current = pillIdx;
+
   return (
     <div className="app-shell">
       <main className="app-main">
@@ -62,10 +78,19 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </header>
         )}
-        {ready ? children : <Skeletons n={3} />}
+        {ready ? (
+          <div key={pageKey} className={dir.current ? `page-anim pa-${dir.current}` : undefined}>
+            {children}
+          </div>
+        ) : (
+          <Skeletons n={3} />
+        )}
       </main>
       {ready && !hideNav && (
-        <nav className="bottom-nav glass" aria-label="Main">
+        <nav className="bottom-nav" aria-label="Main" style={{ '--i': lastPill.current } as CSSProperties}>
+          <div className="nav-bar" />
+          <span className="nav-pill" data-show={pillIdx >= 0 ? 'true' : 'false'} />
+          <div className="nav-items">
           {NAV.map((n) => {
             const active = n.to === '/' ? path === '/' : path.startsWith(n.to);
             const Icon = n.icon;
@@ -82,6 +107,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          </div>
         </nav>
       )}
       <ProfileSheet open={ready && !welcomed} />
