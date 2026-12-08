@@ -19,6 +19,7 @@ const search = z.object({ t: z.string().optional(), f: z.string().optional() });
 export const Route = createFileRoute('/new-match')({ validateSearch: search, component: NewMatch });
 
 const STEPS = ['Teams', 'Players', 'Overs', 'Rules', 'Toss', 'Openers'];
+const SOLO_STEPS = ['Setup', 'Players', 'Overs', 'Rules', 'Bowler'];
 const OVERS = [2, 3, 5, 6, 8, 10, 12, 15, 20];
 const TEST_OVERS = [30, 40, 50, 60, 80, 100];
 
@@ -50,17 +51,24 @@ function NewMatch() {
     B: st.teams.find((t) => t.name === fixture?.teamB)?.players ?? [],
   }));
   const [bicchu, setBicchu] = useState('');
+  /** Slot-roll shuffle: slots before `settled` show their final name, the rest flicker through names. */
+  const [roll, setRoll] = useState<{ settled: number; tmp: string[]; final: string[] } | null>(null);
   const [picking, setPicking] = useState<{ side: Side | 'bicchu'; i: number } | null>(null);
   const [slotPhotos, setSlotPhotos] = useState<Record<Side, (string | null | undefined)[]>>({ A: [], B: [] });
   const [captains, setCaptains] = useState<Partial<Record<Side, string>>>({});
-  const [format, setFormat] = useState<'limited' | 'test'>('limited');
+  const [format, setFormat] = useState<'limited' | 'test' | 'solo'>('limited');
   const test = format === 'test' && !tournament;
+  const solo = format === 'solo' && !tournament;
+  const steps = solo ? SOLO_STEPS : STEPS;
+  const kind = (solo ? ['teams', 'players', 'overs', 'rules', 'openers'] : ['teams', 'players', 'overs', 'rules', 'toss', 'openers'])[step]!;
   const [overs, setOvers] = useState(tournament?.overs ?? 5);
-  const pickFormat = (f: 'limited' | 'test') => {
+  const pickFormat = (f: 'limited' | 'test' | 'solo') => {
     if (f === format) return;
     setFormat(f);
-    setOvers(f === 'test' ? 50 : 5);
-    setRules(f === 'test' ? { ...st.settings.defaultRules, bowlerLimit: 0 } : st.settings.defaultRules);
+    setOvers(f === 'test' ? 50 : f === 'solo' ? 2 : 5);
+    setRules(f === 'test' || f === 'solo' ? { ...st.settings.defaultRules, bowlerLimit: 0, lastManStands: false } : st.settings.defaultRules);
+    if (f === 'solo') setBicchu('');
+    if (f === 'solo' && size > 8) setSize(8);
   };
   const [rules, setRules] = useState<Rules>(st.settings.defaultRules);
   const [wideRuns, setWideRuns] = useState(st.settings.wideRuns);
@@ -74,24 +82,25 @@ function NewMatch() {
   const [nonStriker, setNonStriker] = useState('');
   const [bowler, setBowler] = useState('');
 
-  const own = (s: Side) => Array.from({ length: size }, (_, i) => (names[s][i] ?? '').trim());
+  const own = (s: Side) => Array.from({ length: size }, (_, i) => ((solo ? names.A : names[s])[i] ?? '').trim());
   /** The bicchu (common player) is listed in both squads so he bats and fields for whoever needs him. */
-  const squad = (s: Side) => (bicchu ? [...own(s), bicchu] : own(s));
+  const squad = (s: Side) => (bicchu && !solo ? [...own(s), bicchu] : own(s));
   const teamName = (s: Side) => (s === 'A' ? teamA : teamB).trim();
   const battingFirst: Side = choice === 'bat' ? tossWinner : other(tossWinner);
 
   const errors = (): string | null => {
-    if (step === 0) {
+    if (kind === 'teams' && !solo) {
       if (!teamName('A') || !teamName('B')) return 'Enter both team names';
       if (teamName('A').toLowerCase() === teamName('B').toLowerCase()) return 'Team names must differ';
     }
-    if (step === 1) {
-      const all = [...own('A'), ...own('B'), ...(bicchu ? [bicchu] : [])];
+    if (kind === 'players') {
+      const all = solo ? own('A') : [...own('A'), ...own('B'), ...(bicchu ? [bicchu] : [])];
       if (all.some((n) => !n)) return 'Pick a player for every slot';
       const low = all.map((n) => n.toLowerCase());
       if (new Set(low).size !== low.length) return 'Player names must be unique across both teams';
     }
-    if (step === 5) {
+    if (kind === 'openers') {
+      if (solo) return bowler ? null : 'Pick the bowler';
       if (!striker || !bowler) return 'Pick an opener and a bowler';
       if (!nonStriker && squad(battingFirst).length > 1) return 'Pick the non-striker';
     }
@@ -101,27 +110,27 @@ function NewMatch() {
   const next = () => {
     const e = errors();
     if (e) return void toast.error(e);
-    if (step === 3 && rules.bowlerLimit > overs) setRules({ ...rules, bowlerLimit: 0 });
+    if (kind === 'rules' && rules.bowlerLimit > overs) setRules({ ...rules, bowlerLimit: 0 });
     setStep(step + 1);
   };
 
   const buildCfg = (): MatchConfig => ({
     id: makeId(),
     createdAt: Date.now(),
-    teamA: teamName('A'),
-    teamB: teamName('B'),
+    teamA: solo ? 'Solo' : teamName('A'),
+    teamB: solo ? `${size} players` : teamName('B'),
     squads: { A: squad('A'), B: squad('B') },
     bicchu: bicchu || undefined,
     captains,
     keepers: {},
     overs,
-    format: test ? 'test' : undefined,
+    format: test ? 'test' : solo ? 'solo' : undefined,
     rules,
     wideRuns,
     noBallRuns: nbRuns,
-    tossWinner,
-    tossChoice: choice,
-    battingFirst,
+    tossWinner: solo ? 'A' : tossWinner,
+    tossChoice: solo ? 'bat' : choice,
+    battingFirst: solo ? 'A' : battingFirst,
     potmMode: st.settings.potmMode,
     tournamentId: tournament?.id,
     fixtureId: fixture?.id,
@@ -142,9 +151,11 @@ function NewMatch() {
         if (ph) st.setPhoto(p, ph);
       }),
     );
-    st.createMatch({ cfg, events: [{ t: 'start', inn: 1, striker, nonStriker: nonStriker || null, bowler }] });
-    st.addTeam(cfg.teamA, own('A'));
-    st.addTeam(cfg.teamB, own('B'));
+    st.createMatch({ cfg, events: [{ t: 'start', inn: 1, striker: solo ? own('A')[0]! : striker, nonStriker: solo ? null : nonStriker || null, bowler }] });
+    if (!solo) {
+      st.addTeam(cfg.teamA, own('A'));
+      st.addTeam(cfg.teamB, own('B'));
+    }
     cfg.squads.A.concat(cfg.squads.B).forEach((p) => st.addPlayer(p));
     void nav({ to: '/live/$id', params: { id: cfg.id } });
   };
@@ -188,29 +199,30 @@ function NewMatch() {
     }, 750);
   };
 
-  const plan = step === 5 ? planInnings(buildCfg(), { A: squad('A'), B: squad('B') }, 1) : null;
+  const plan = kind === 'openers' ? planInnings(buildCfg(), { A: squad('A'), B: squad('B') }, 1) : null;
 
   return (
     <>
       <PageBar title="New match" back="/" />
-      <div className="step-dots" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
-        {STEPS.map((s, i) => (
+      <div className="step-dots" aria-label={`Step ${step + 1} of ${steps.length}`}>
+        {steps.map((s, i) => (
           <span key={s} className={i <= step ? 'active' : ''} />
         ))}
       </div>
-      <h2 className="text-xl font-extrabold mb-4">{STEPS[step]}</h2>
+      <h2 className="text-xl font-extrabold mb-4">{steps[step]}</h2>
 
-      {step === 0 && (
+      {kind === 'teams' && (
         <>
           {tournament && fixture && <p className="rule-chip mb-4">{tournament.name} · {fixture.label}</p>}
           {!tournament && (
             <div className="mb-5">
               <Label>Format</Label>
-              <Segment items={['T20 / limited overs', 'Test']} value={test ? 'Test' : 'T20 / limited overs'} onChange={(v) => pickFormat(v === 'Test' ? 'test' : 'limited')} />
+              <Segment items={['T20 / limited overs', 'Test', 'Solo']} value={test ? 'Test' : solo ? 'Solo' : 'T20 / limited overs'} onChange={(v) => pickFormat(v === 'Test' ? 'test' : v === 'Solo' ? 'solo' : 'limited')} />
+              {solo && <p className="text-xs text-muted-foreground mt-2 leading-relaxed">No teams. Players bat one by one in the order you set, each alone. A turn ends when the overs are done or the batter is out. Everyone else bowls and fields. Most runs wins (same runs: fewer balls).</p>}
               {test && <p className="text-xs text-muted-foreground mt-2 leading-relaxed">Up to 4 innings. Total overs are shared by the whole match. Batting sides can declare. Chase it down to win, otherwise the higher total wins if all out, and it is a draw if overs run out.</p>}
             </div>
           )}
-          {(['A', 'B'] as const).map((s) => (
+          {(solo ? [] : (['A', 'B'] as const)).map((s) => (
             <div key={s} className="mb-5">
               <Label>Team {s}</Label>
               <input className="field" placeholder={`Team ${s} name`} value={s === 'A' ? teamA : teamB} onChange={(e) => (s === 'A' ? setTeamA : setTeamB)(e.target.value)} disabled={!!fixture} />
@@ -267,15 +279,41 @@ function NewMatch() {
         </>
       )}
 
-      {step === 1 && (
+      {kind === 'players' && (
         <>
           <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-bold">Players per side</span>
-            <Stepper value={size} onChange={setSize} min={bicchu ? 1 : 2} max={15} />
+            <span className="text-sm font-bold">{solo ? 'Players' : 'Players per side'}</span>
+            <Stepper value={size} onChange={setSize} min={solo ? 2 : bicchu ? 1 : 2} max={solo ? 8 : 15} />
           </div>
-          {(['A', 'B'] as const).map((s) => (
+          {solo && (
+            <Button
+              variant="secondary"
+              className="w-full mb-1"
+              onClick={() => {
+                if (roll) return;
+                const cur = own('A').filter(Boolean);
+                const next = [...cur].sort(() => Math.random() - 0.5);
+                const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const done = () => {
+                  setNames((m) => ({ ...m, A: [...next, ...m.A.slice(cur.length)].slice(0, size) }));
+                  setSlotPhotos((p) => ({ ...p, A: [] }));
+                  setRoll(null);
+                };
+                if (reduce) return done();
+                const tick = () => setRoll((r) => (r ? { ...r, tmp: cur.map(() => cur[Math.floor(Math.random() * cur.length)]!) } : r));
+                setRoll({ settled: 0, tmp: cur.map(() => cur[0]!), final: next });
+                const iv = setInterval(tick, 60);
+                cur.forEach((_, i) => setTimeout(() => setRoll((r) => (r ? { ...r, settled: i + 1 } : r)), 650 + i * 160));
+                setTimeout(() => { clearInterval(iv); done(); }, 650 + cur.length * 160 + 250);
+              }}
+              disabled={own('A').filter(Boolean).length < 2}
+            >
+              Shuffle batting order
+            </Button>
+          )}
+          {(solo ? (['A'] as const) : (['A', 'B'] as const)).map((s) => (
             <div key={s} className="flat-card mt-4">
-              <p className="font-extrabold text-sm mb-3">{teamName(s)}</p>
+              <p className="font-extrabold text-sm mb-3">{solo ? 'Batting order' : teamName(s)}</p>
               {Array.from({ length: size }, (_, i) => (
                 <div key={i} className="flex items-center gap-2 mb-2">
                   <PhotoButton
@@ -293,10 +331,15 @@ function NewMatch() {
                   <button
                     type="button"
                     className="field flex items-center justify-between text-left"
-                    aria-label={`${teamName(s)} player ${i + 1}`}
+                    aria-label={solo ? `Batting ${i + 1}` : `${teamName(s)} player ${i + 1}`}
                     onClick={() => setPicking({ side: s, i })}
                   >
-                    <span className={names[s][i]?.trim() ? 'font-bold truncate' : 'text-muted-foreground'}>{names[s][i]?.trim() || `Select player ${i + 1}`}</span>
+                    <span
+                      className={names[s][i]?.trim() ? 'font-bold truncate' : 'text-muted-foreground'}
+                      style={solo && roll && i >= roll.settled && i < roll.tmp.length ? { filter: 'blur(1.2px)', opacity: 0.75, transition: 'none' } : undefined}
+                    >
+                      {solo && roll && i < roll.tmp.length ? `${i + 1}. ${i < roll.settled ? roll.final[i] : roll.tmp[i]}` : names[s][i]?.trim() ? `${solo ? `${i + 1}. ` : ''}${names[s][i]!.trim()}` : `Select player ${i + 1}`}
+                    </span>
                     <ChevronDown size={16} className="text-muted-foreground shrink-0" />
                   </button>
                   {names[s][i]?.trim() && (
@@ -306,10 +349,15 @@ function NewMatch() {
                   )}
                 </div>
               ))}
-              <Label>Captain</Label>
-              <PickList options={own(s).filter(Boolean)} value={captains[s]} onChange={(v) => setCaptains({ ...captains, [s]: v })} />
+              {!solo && (
+                <>
+                  <Label>Captain</Label>
+                  <PickList options={own(s).filter(Boolean)} value={captains[s]} onChange={(v) => setCaptains({ ...captains, [s]: v })} />
+                </>
+              )}
             </div>
           ))}
+          {!solo && (
           <div className="flat-card mt-4">
             <p className="font-extrabold text-sm">Bicchu (optional)</p>
             <p className="text-xs text-muted-foreground mt-1 mb-3 leading-relaxed">One common player who bats and fields for whichever team needs him. Odd number of players? Make the extra one the bicchu.</p>
@@ -325,6 +373,7 @@ function NewMatch() {
               )}
             </div>
           </div>
+          )}
           <PlayerPickerSheet
             open={!!picking}
             onClose={() => setPicking(null)}
@@ -348,7 +397,7 @@ function NewMatch() {
         </>
       )}
 
-      {step === 2 && (
+      {kind === 'overs' && (
         <>
           {test && <p className="text-sm text-muted-foreground mb-3">Total overs for the whole match (all innings together).</p>}
           <div className="chip-row">
@@ -365,16 +414,16 @@ function NewMatch() {
         </>
       )}
 
-      {step === 3 && (
+      {kind === 'rules' && (
         <>
-          <div className="chip-row mb-2">
+          <div className="chip-row mb-2" hidden={solo}>
             {st.presets.map((p) => (
               <Button key={p.name} variant="chip" onClick={() => setRules({ lastManStands: p.lastManStands, oneTipOneHand: p.oneTipOneHand, bowlerLimit: Math.min(p.bowlerLimit, overs) })}>
                 {p.name}
               </Button>
             ))}
           </div>
-          <div className="rule-row flex justify-between gap-4">
+          <div className="rule-row flex justify-between gap-4" hidden={solo}>
             <div>
               <p>Last man stands</p>
               <small>The last batsman bats alone; the innings ends only when he is out.</small>
@@ -388,7 +437,7 @@ function NewMatch() {
             </div>
             <Toggle label="One tip one hand" checked={rules.oneTipOneHand} onChange={(v) => setRules({ ...rules, oneTipOneHand: v })} />
           </div>
-          <div className="rule-row flex justify-between gap-4 items-center">
+          <div className="rule-row flex justify-between gap-4 items-center" hidden={solo}>
             <div>
               <p>Bowler limit</p>
               <small>{rules.bowlerLimit === 0 ? 'No limit — everyone can bowl.' : `Max ${rules.bowlerLimit} over${rules.bowlerLimit > 1 ? 's' : ''} each.`}</small>
@@ -412,7 +461,7 @@ function NewMatch() {
         </>
       )}
 
-      {step === 4 && (
+      {kind === 'toss' && (
         <>
           <button className={`coin ${flip.spinning ? 'flipping' : ''}`} onClick={doFlip} disabled={flip.spinning} aria-label="Flip the coin">
             {flip.spinning ? '' : flip.face === 'Heads' ? 'H' : flip.face === 'Tails' ? 'T' : '₹'}
@@ -443,17 +492,18 @@ function NewMatch() {
         </>
       )}
 
-      {step === 5 && plan && (
+      {kind === 'openers' && plan && (
         <>
-          <Label>Striker ({teamName(plan.battingSide)})</Label>
-          <PickList options={plan.batPool} value={striker} onChange={(v) => { setStriker(v); if (nonStriker === v) setNonStriker(''); }} disabled={(n) => (n === bowler ? 'bowling' : null)} />
-          {plan.batPool.length > 1 && (
+          {solo && <p className="text-sm text-muted-foreground">{plan.batPool[0]} bats first, alone. Who bowls the first over?</p>}
+          {!solo && <Label>Striker ({teamName(plan.battingSide)})</Label>}
+          {!solo && <PickList options={plan.batPool} value={striker} onChange={(v) => { setStriker(v); if (nonStriker === v) setNonStriker(''); }} disabled={(n) => (n === bowler ? 'bowling' : null)} />}
+          {!solo && plan.batPool.length > 1 && (
             <>
               <Label>Non-striker</Label>
               <PickList options={plan.batPool} value={nonStriker} onChange={setNonStriker} disabled={(n) => (n === striker ? 'striker' : n === bowler ? 'bowling' : null)} />
             </>
           )}
-          <Label>Opening bowler ({teamName(plan.bowlingSide)})</Label>
+          <Label>{solo ? 'Opening bowler' : `Opening bowler (${teamName(plan.bowlingSide)})`}</Label>
           <PickList options={plan.bowlPool} value={bowler} onChange={setBowler} disabled={(n) => (n === striker || n === nonStriker ? 'batting' : null)} />
         </>
       )}
@@ -462,7 +512,7 @@ function NewMatch() {
         <Button variant="secondary" size="touch" disabled={step === 0} onClick={() => setStep(step - 1)}>
           Back
         </Button>
-        {step < STEPS.length - 1 ? (
+        {step < steps.length - 1 ? (
           <Button variant="brand" size="touch" onClick={next}>
             Next
           </Button>
