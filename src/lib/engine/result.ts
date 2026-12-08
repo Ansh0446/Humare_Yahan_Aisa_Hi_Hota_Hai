@@ -1,5 +1,5 @@
 import { oversLabel, type InningsState, type MatchState } from './innings';
-import { isTest, sideName, type MatchConfig, type Side } from './types';
+import { isSolo, isTest, sideName, type MatchConfig, type Side } from './types';
 
 export interface MatchResult {
   done: boolean;
@@ -10,6 +10,8 @@ export interface MatchResult {
   superOverPending: boolean;
   winType: 'runs' | 'wickets' | 'innings' | 'tie' | 'draw' | 'super' | 'none' | '';
   margin: number;
+  /** Solo matches: the winning player. */
+  winnerName?: string;
 }
 
 const base = (): MatchResult => ({
@@ -74,9 +76,57 @@ function computeTestResult(cfg: MatchConfig, ms: MatchState): MatchResult {
   return draw();
 }
 
+
+export interface SoloRow {
+  name: string;
+  turn: number;
+  /** 'waiting' = not batted yet, 'batting' = in progress, 'done' = turn over */
+  state: 'waiting' | 'batting' | 'done';
+  runs: number;
+  balls: number;
+  out: boolean;
+  wickets: number;
+}
+
+/** One row per player in batting order. Sorting for the table is done by `rankSolo`. */
+export function soloRows(cfg: MatchConfig, ms: MatchState): SoloRow[] {
+  return cfg.squads.A.map((name, i) => {
+    const st = ms.byInn[i + 1];
+    const b = st?.batters.find((x) => x.name === name);
+    const wickets = ms.innings.reduce((n, inn) => n + (inn.bowlers.find((x) => x.name === name)?.wickets ?? 0), 0);
+    return {
+      name,
+      turn: i + 1,
+      state: !st || !st.started ? 'waiting' : st.finished ? 'done' : 'batting',
+      runs: b?.runs ?? 0,
+      balls: b?.balls ?? 0,
+      out: !!b?.out,
+      wickets,
+    };
+  });
+}
+
+/** Most runs first; the same runs go to whoever used fewer balls; then batting order. */
+export const rankSolo = (rows: SoloRow[]) => [...rows].sort((a, b) => b.runs - a.runs || (a.state === 'waiting' ? 1 : 0) - (b.state === 'waiting' ? 1 : 0) || a.balls - b.balls || a.turn - b.turn);
+
+function computeSoloResult(cfg: MatchConfig, ms: MatchState): MatchResult {
+  const r = base();
+  const n = cfg.squads.A.length;
+  if (!ms.byInn[1]?.started) return { ...r, text: 'Not started' };
+  const allDone = ms.innings.length >= n && ms.innings.every((i) => i.finished);
+  if (!allDone) return { ...r, text: `Turn ${ms.current?.inn ?? 1} of ${n}` };
+  const rows = rankSolo(soloRows(cfg, ms));
+  const top = rows[0]!;
+  const level = rows.filter((x) => x.runs === top.runs && x.balls === top.balls);
+  if (level.length > 1) return { ...r, done: true, winner: 'tie', text: `Tied: ${level.map((x) => x.name).join(', ')}`, winType: 'tie' };
+  const text = `${top.name} won with ${top.runs} (${top.balls})`;
+  return { ...r, done: true, winner: null, winnerName: top.name, text, winType: 'runs', margin: top.runs };
+}
+
 export function computeResult(cfg: MatchConfig, ms: MatchState): MatchResult {
   const r = base();
   if (cfg.noResult) return { ...r, done: true, text: 'No result', winType: 'none' };
+  if (isSolo(cfg)) return computeSoloResult(cfg, ms);
   if (isTest(cfg)) return computeTestResult(cfg, ms);
   const i1 = ms.byInn[1];
   const i2 = ms.byInn[2];
@@ -149,6 +199,10 @@ export function liveSummary(cfg: MatchConfig, ms: MatchState): string {
   if (res.done || res.superOverPending) return res.text;
   const cur = ms.current;
   if (!cur) return 'Not started';
+  if (isSolo(cfg)) {
+    const b = cur.batters[0];
+    return `Turn ${cur.inn} of ${cfg.squads.A.length} · ${b?.name ?? ''} ${cur.runs}(${cur.balls})`;
+  }
   if (isTest(cfg)) {
     const left = poolLeft(ms);
     const lead = sideTotal(ms, 'A') - sideTotal(ms, 'B');

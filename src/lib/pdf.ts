@@ -3,7 +3,7 @@ import * as AT from 'jspdf-autotable';
 import { allPartnerships, extrasTotal, oversLabel } from './engine/innings';
 import { playerOfMatch, rankMvp } from './engine/stats';
 import { pointsTable, type Tournament } from './engine/tournament';
-import { formatLabel, sideName, type MatchRecord } from './engine/types';
+import { formatLabel, isSolo, matchTitle, sideName, type MatchRecord } from './engine/types';
 import { matchView, fmtDateTime, sr, econ } from './hooks';
 import { useAppStore } from './store';
 import { mapLink } from './location';
@@ -85,7 +85,7 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
   // header
   doc.setFillColor(...INK).rect(0, 0, W, 78, 'F');
   doc.setTextColor(179, 246, 91).setFont('helvetica', 'bold').setFontSize(11).text('GULLYSCORE · MATCH REPORT', M, 28);
-  doc.setTextColor(255).setFontSize(18).text(`${cfg.teamA} vs ${cfg.teamB}`, M, 52);
+  doc.setTextColor(255).setFontSize(18).text(matchTitle(cfg), M, 52);
   doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(200, 208, 222);
   const when = `${fmtDateTime(cfg.createdAt)}${cfg.venue ? ' · ' : ''}`;
   doc.text(when, M, 68);
@@ -104,7 +104,7 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
   const tossWon = sideName(cfg, cfg.tossWinner);
   const rules = [cfg.rules.lastManStands && 'Last man stands', cfg.rules.oneTipOneHand && 'One tip one hand', cfg.rules.bowlerLimit > 0 ? `Bowler limit ${cfg.rules.bowlerLimit} ov` : 'No bowler limit'].filter(Boolean).join(' · ');
   doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...GREY);
-  doc.text(`${formatLabel(cfg)} · Toss: ${tossWon} chose to ${cfg.tossChoice} · Wide ${cfg.wideRuns}, no-ball ${cfg.noBallRuns}`, M, y);
+  doc.text(`${formatLabel(cfg)}${isSolo(cfg) ? '' : ` · Toss: ${tossWon} chose to ${cfg.tossChoice}`} · Wide ${cfg.wideRuns}, no-ball ${cfg.noBallRuns}`, M, y);
   y += 12;
   doc.text(`Rules: ${rules}${tournament ? ' · ' + tournament.name : ''}${cfg.edited ? ' · edited' : ''}`, M, y);
   y += 18;
@@ -134,9 +134,9 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
 
   for (const st of ms.innings) {
     need(120);
-    const team = sideName(cfg, st.battingSide);
+    const team = isSolo(cfg) ? (st.batters[0]?.name ?? '') : sideName(cfg, st.battingSide);
     heading(`${st.isSuper ? 'Super over' : `Innings ${st.inn}`} · ${team}  ${st.runs}/${st.wickets} (${oversLabel(st.balls)} ov)${st.finishReason === 'declared' ? ' declared' : ''}`);
-    const pool = st.isSuper ? st.batters.map((b) => b.name) : ms.squads[st.battingSide];
+    const pool = st.isSuper || isSolo(cfg) ? st.batters.map((b) => b.name) : ms.squads[st.battingSide];
     table(
       ['Batter', 'Dismissal', 'R', 'B', '4s', '6s', 'SR'],
       st.batters.map((b) => [b.name, b.how || (b.out ? 'out' : 'not out'), b.runs, b.balls, b.fours, b.sixes, sr(b.runs, b.balls)]),
@@ -206,6 +206,6 @@ export function buildMatchPdf(rec: MatchRecord, tournament?: Tournament, all: Ma
 
 export function downloadMatchPdf(rec: MatchRecord, tournament?: Tournament, all?: MatchRecord[]) {
   const doc = buildMatchPdf(rec, tournament, all);
-  const safe = `${rec.cfg.teamA}-vs-${rec.cfg.teamB}`.replace(/[^a-z0-9]+/gi, '-');
+  const safe = matchTitle(rec.cfg).replace(/[^a-z0-9]+/gi, '-');
   doc.save(`${safe}-${new Date(rec.cfg.createdAt).toISOString().slice(0, 10)}.pdf`);
 }

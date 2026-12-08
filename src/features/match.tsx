@@ -8,7 +8,8 @@ import { econ, fmtDateTime, sr, useMatchView, useRecord } from '@/lib/hooks';
 import { BarRow, Empty, Ground, GullySheet, PageBar, Segment, TeamAvatar, Worm, type WormSeries } from '@/components/gully/shared';
 import { allPartnerships, extrasTotal, oversLabel, type InningsState } from '@/lib/engine/innings';
 import { playerOfMatch, rankMvp } from '@/lib/engine/stats';
-import { isTest, sideName } from '@/lib/engine/types';
+import { isSolo, isTest, matchTitle, sideName } from '@/lib/engine/types';
+import { SoloBoard } from '@/components/gully/solo-board';
 import { downloadMatchPdf } from '@/lib/pdf';
 import { shareNode } from '@/lib/share';
 import { mapLink } from '@/lib/location';
@@ -37,6 +38,8 @@ export function MatchPage({ id }: { id: string }) {
   const { cfg } = rec;
   const { ms, result } = view;
   const name = (s: 'A' | 'B') => sideName(cfg, s);
+  const solo = isSolo(cfg);
+  const lab = (st: InningsState) => (solo ? `Turn ${st.inn} · ${st.batters[0]?.name ?? ''}` : innLabel(name, st));
   const potm = playerOfMatch(cfg, ms);
   const tournament = store.tournaments.find((t) => t.id === cfg.tournamentId);
   const main = ms.innings.filter((i) => !i.isSuper);
@@ -52,7 +55,7 @@ export function MatchPage({ id }: { id: string }) {
     if (!shareRef.current) return;
     setBusy(true);
     try {
-      const r = await shareNode(shareRef.current, `${cfg.teamA}-vs-${cfg.teamB}`.replace(/\s+/g, '-'), `${cfg.teamA} vs ${cfg.teamB}`);
+      const r = await shareNode(shareRef.current, matchTitle(cfg).replace(/\s+/g, '-'), matchTitle(cfg));
       if (r === 'downloaded') toast.success('Scorecard image saved');
     } catch {
       toast.error('Could not create the image');
@@ -77,7 +80,7 @@ export function MatchPage({ id }: { id: string }) {
       <div className="flat-card">
         <div className="flex justify-between text-[10px] text-muted-foreground mb-3">
           <span>
-            {fmtDateTime(cfg.createdAt)} · {isTest(cfg) ? `Test · ${cfg.overs} ov` : `${cfg.overs} ov`}
+            {fmtDateTime(cfg.createdAt)} · {isTest(cfg) ? `Test · ${cfg.overs} ov` : solo ? `Solo · ${cfg.overs} ov each` : `${cfg.overs} ov`}
             {cfg.venue && (
               <>
                 {' · '}
@@ -93,7 +96,8 @@ export function MatchPage({ id }: { id: string }) {
           </span>
           {cfg.edited && <span>Edited</span>}
         </div>
-        {(['A', 'B'] as const).map((s) => (
+        {solo && <SoloBoard cfg={cfg} ms={ms} live={view.live} />}
+        {(solo ? [] : (['A', 'B'] as const)).map((s) => (
           <div key={s} className="flex items-center justify-between py-2">
             <span className="flex items-center gap-2 font-bold text-sm min-w-0">
               <TeamAvatar name={name(s)} tone={s === 'B' ? 'blue' : ''} />
@@ -108,9 +112,11 @@ export function MatchPage({ id }: { id: string }) {
         <p className="text-xs font-bold text-emerald mt-3 flex items-center gap-1.5">
           <Trophy size={13} /> {view.live ? view.summary : result.text}
         </p>
-        <p className="text-[10px] text-muted-foreground mt-1">
-          {name(cfg.tossWinner)} won the toss and chose to {cfg.tossChoice}
-        </p>
+        {!solo && (
+          <p className="text-[10px] text-muted-foreground mt-1">
+            {name(cfg.tossWinner)} won the toss and chose to {cfg.tossChoice}
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2 mt-3">
@@ -165,8 +171,8 @@ export function MatchPage({ id }: { id: string }) {
               )}
             </div>
           )}
-          <p className="eyebrow mt-6 mb-2">Run progression</p>
-          <div className="flat-card">
+          {!solo && <p className="eyebrow mt-6 mb-2">Run progression</p>}
+          <div className="flat-card" hidden={solo}>
             <Worm series={series} />
             <div className="flex gap-4 text-[10px] mt-2">
               {series.map((s) => (
@@ -191,7 +197,7 @@ export function MatchPage({ id }: { id: string }) {
         ms.innings.map((st) => (
           <div key={st.inn} className="flat-card mb-4">
             <div className="flex justify-between items-baseline mb-2">
-              <strong className="text-sm">{innLabel(name, st)}</strong>
+              <strong className="text-sm">{lab(st)}</strong>
               <strong>
                 {st.runs}/{st.wickets} <span className="text-[10px] font-normal text-muted-foreground">({oversLabel(st.balls)})</span>
               </strong>
@@ -278,7 +284,7 @@ export function MatchPage({ id }: { id: string }) {
           <div className="chip-row">
             {ms.innings.map((st) => (
               <Button key={st.inn} variant="chip" data-active={wagonSt?.inn === st.inn} onClick={() => setWagonInn(st.inn)}>
-                {innLabel(name, st)}
+                {lab(st)}
               </Button>
             ))}
           </div>
@@ -300,7 +306,7 @@ export function MatchPage({ id }: { id: string }) {
           const max = Math.max(1, ...parts.map((p) => p.runs));
           return (
             <div key={st.inn} className="flat-card mb-4">
-              <strong className="text-sm block mb-4">{innLabel(name, st)}</strong>
+              <strong className="text-sm block mb-4">{lab(st)}</strong>
               {parts.map((p, i) => (
                 <BarRow key={i} label={`${p.a} & ${p.b}`} value={p.runs} max={max} right={`${p.runs} (${p.balls})`} />
               ))}

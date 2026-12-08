@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { matchView } from '@/lib/hooks';
 import { Empty, MatchCard, Section } from '@/components/gully/shared';
-import { formatLabel } from '@/lib/engine/types';
+import { formatLabel, matchTitle } from '@/lib/engine/types';
 import { buildCareer } from '@/lib/engine/stats';
 import { pointsTable } from '@/lib/engine/tournament';
 
@@ -63,7 +63,7 @@ function Home() {
             <span className="text-[10px] text-muted-foreground">{formatLabel(v.rec.cfg)}</span>
           </div>
           <p className="text-xs font-bold mb-1">
-            {v.rec.cfg.teamA} vs {v.rec.cfg.teamB}
+            {matchTitle(v.rec.cfg)}
           </p>
           <p className="score-number">{v.ms.current ? `${v.ms.current.runs}/${v.ms.current.wickets}` : '—'}</p>
           <p className="text-[11px] text-muted-foreground mt-1">{v.summary}</p>

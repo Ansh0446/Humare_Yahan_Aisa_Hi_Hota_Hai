@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { BallItem, WagonShot } from '@/lib/engine/innings';
 import type { MatchView } from '@/lib/hooks';
-import { formatLabel, sideName } from '@/lib/engine/types';
+import { formatLabel, isSolo, sideName } from '@/lib/engine/types';
+import { SoloBoard } from './solo-board';
 
 export function Logo() {
   return (
@@ -247,7 +248,8 @@ export function MatchCard({ view, small = false }: { view: MatchView; small?: bo
           <span className="text-[8px] text-muted-foreground uppercase tracking-wider">{cfg.edited ? 'Edited' : 'Completed'}</span>
         )}
       </div>
-      {(['A', 'B'] as const).map((s) => (
+      {isSolo(cfg) && <SoloBoard cfg={cfg} ms={view.ms} limit={3} live={live} />}
+      {(isSolo(cfg) ? [] : (['A', 'B'] as const)).map((s) => (
         <div key={s} className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center', s === 'A' ? 'mb-3' : '')}>
           <div className="flex items-center gap-2 min-w-0">
             <TeamAvatar name={sideName(cfg, s)} tone={s === 'B' ? 'blue' : ''} />

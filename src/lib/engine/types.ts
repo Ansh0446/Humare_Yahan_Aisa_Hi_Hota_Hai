@@ -46,8 +46,8 @@ export interface MatchConfig {
   keepers: Partial<Record<Side, string>>;
   /** Limited overs: overs per innings. Test: total overs shared by the whole match. */
   overs: number;
-  /** 'test' = up to 4 innings, declare allowed, one shared overs pool. Missing = limited overs. */
-  format?: 'limited' | 'test' | undefined;
+  /** 'solo' = no teams: every player bats alone in turn (squads.A = batting order, squads.B = same names so everyone can bowl). 'test' = up to 4 innings, declare allowed, one shared overs pool. Missing = limited overs. */
+  format?: 'limited' | 'test' | 'solo' | undefined;
   rules: Rules;
   wideRuns: number;
   noBallRuns: number;
@@ -96,7 +96,10 @@ export interface MatchRecord {
 }
 
 export const isTest = (cfg: MatchConfig) => cfg.format === 'test';
-export const formatLabel = (cfg: MatchConfig) => (isTest(cfg) ? `Test · ${cfg.overs} overs total` : `${cfg.overs} overs`);
+export const isSolo = (cfg: MatchConfig) => cfg.format === 'solo';
+export const formatLabel = (cfg: MatchConfig) => (isTest(cfg) ? `Test · ${cfg.overs} overs total` : isSolo(cfg) ? `Solo · ${cfg.overs} ov each` : `${cfg.overs} overs`);
+/** Title for cards and exports: "A vs B", or the player names for a solo match. */
+export const matchTitle = (cfg: MatchConfig) => (isSolo(cfg) ? `Solo: ${cfg.squads.A.join(', ')}` : `${cfg.teamA} vs ${cfg.teamB}`);
 export const sideName = (cfg: MatchConfig, side: Side) => (side === 'A' ? cfg.teamA : cfg.teamB);
 export const sideOf = (cfg: MatchConfig, name: string): Side | null =>
-  name === cfg.bicchu ? null : cfg.squads.A.includes(name) ? 'A' : cfg.squads.B.includes(name) ? 'B' : null;
+  name === cfg.bicchu || isSolo(cfg) ? null : cfg.squads.A.includes(name) ? 'A' : cfg.squads.B.includes(name) ? 'B' : null;

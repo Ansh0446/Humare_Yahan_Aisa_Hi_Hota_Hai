@@ -39,7 +39,7 @@ const cfg = z
     captains: z.object({ A: z.string().optional(), B: z.string().optional() }),
     keepers: z.object({ A: z.string().optional(), B: z.string().optional() }),
     overs: z.number(),
-    format: z.enum(['limited', 'test']).optional(),
+    format: z.enum(['limited', 'test', 'solo']).optional(),
     rules: z.object({ lastManStands: z.boolean(), oneTipOneHand: z.boolean(), bowlerLimit: z.number() }),
     wideRuns: z.number(),
     noBallRuns: z.number(),

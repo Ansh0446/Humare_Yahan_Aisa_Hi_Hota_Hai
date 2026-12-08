@@ -1,4 +1,4 @@
-import { isTest, other, type BallEv, type BallKind, type Ev, type MatchConfig, type Side, type WicketType } from './types';
+import { isSolo, isTest, other, type BallEv, type BallKind, type Ev, type MatchConfig, type Side, type WicketType } from './types';
 
 export const oversLabel = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 
@@ -118,6 +118,7 @@ export const getBat = (st: InningsState, name: string) => st.batters.find((b) =>
 export const getBowl = (st: InningsState, name: string) => st.bowlers.find((b) => b.name === name);
 
 function inningsSide(cfg: MatchConfig, inn: number): Side {
+  if (isSolo(cfg)) return 'A'; // one batter per innings, always from the "A" list
   if (isTest(cfg)) return inn % 2 === 1 ? cfg.battingFirst : other(cfg.battingFirst);
   if (inn <= 2) return inn === 1 ? cfg.battingFirst : other(cfg.battingFirst);
   const r = Math.floor((inn - 3) / 2);
@@ -149,10 +150,11 @@ function createInnings(cfg: MatchConfig, inn: number, squads: Record<Side, strin
   const test = isTest(cfg);
   const prev = byInn[inn - 1];
   const battingSide = inningsSide(cfg, inn);
-  const isSuper = !test && inn > 2;
+  const solo = isSolo(cfg);
+  const isSuper = !test && !solo && inn > 2;
   const used = test ? Object.values(byInn).reduce((n, x) => n + (x && x.inn < inn ? x.balls : 0), 0) : 0;
   const maxBalls = test ? Math.max(0, pool - used) : (isSuper ? 1 : cfg.overs) * 6;
-  const squadSize = isSuper ? soTrio(cfg, inn).length : squads[battingSide].length;
+  const squadSize = solo ? 1 : isSuper ? soTrio(cfg, inn).length : squads[battingSide].length;
   const st: InningsState = {
     inn,
     isSuper,
@@ -162,7 +164,7 @@ function createInnings(cfg: MatchConfig, inn: number, squads: Record<Side, strin
     maxWickets: 1,
     oversLimit: Math.ceil(maxBalls / 6),
     maxBalls,
-    target: test ? testTarget(byInn, inn) : inn % 2 === 0 && prev ? prev.runs + 1 : undefined,
+    target: solo ? undefined : test ? testTarget(byInn, inn) : inn % 2 === 0 && prev ? prev.runs + 1 : undefined,
     runs: 0,
     wickets: 0,
     balls: 0,
@@ -678,6 +680,10 @@ export interface InningsPlan {
 export function planInnings(cfg: MatchConfig, squads: Record<Side, string[]>, inn: number): InningsPlan {
   const battingSide = inningsSide(cfg, inn);
   const bowlingSide = other(battingSide);
+  if (isSolo(cfg)) {
+    const batter = squads.A[inn - 1];
+    return { inn, isSuper: false, battingSide, bowlingSide, batPool: batter ? [batter] : [], bowlPool: squads.B.filter((n) => n !== batter) };
+  }
   const isSuper = !isTest(cfg) && inn > 2;
   const r = Math.floor((inn - 3) / 2);
   return {
