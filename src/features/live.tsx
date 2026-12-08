@@ -8,13 +8,13 @@ import { useMatchView, useRecord } from '@/lib/hooks';
 import { BallChip, ConfirmSheet, Empty, Ground, GullySheet, PageBar } from '@/components/gully/shared';
 import { Label, PickList } from '@/components/gully/pickers';
 import { testTarget, type MatchState, availableBatters, bowlerStatus, getBat, getBowl, oversLabel, planInnings, crr } from '@/lib/engine/innings';
-import { isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
-import { poolLeft, sideTotal } from '@/lib/engine/result';
-import { BallSheet, OversSheet, RetireSheet, SquadSheet, type SheetKind } from './live-sheets';
+import { isSolo, isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
+import { poolLeft, sideTotal, soloRows } from '@/lib/engine/result';
+import { BallSheet, OversSheet, RetireSheet, RulesSheet, SquadSheet, type SheetKind } from './live-sheets';
 import { cn } from '@/lib/utils';
 import { PlayerAvatar } from '@/components/gully/avatar';
 
-type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | 'declare' | null;
+type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'rules' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | 'declare' | null;
 
 const testTargetFor = (ms: MatchState) => testTarget(ms.byInn, 4) ?? 0;
 
@@ -38,6 +38,9 @@ export function LivePage({ id }: { id: string }) {
 
   const d = (...evs: Ev[]) => store.dispatch(id, ...evs);
   const test = isTest(cfg);
+  const solo = isSolo(cfg);
+  const soloN = cfg.squads.A.length;
+  const turnBatter = cur.batters[0]?.name ?? cfg.squads.A[cur.inn - 1] ?? '';
   const ballsLeft = Math.max(0, cur.maxBalls - cur.balls);
   const need = cur.target !== undefined ? Math.max(0, cur.target - cur.runs) : null;
   const rrr = need !== null && ballsLeft > 0 ? (need / ballsLeft) * 6 : 0;
@@ -48,7 +51,7 @@ export function LivePage({ id }: { id: string }) {
   const nextInn = cur.inn + 1;
   const tieSO = result.winner === 'tie' && result.superOverAvailable;
   const soConfigured = cfg.superOvers.length > Math.floor((nextInn - 3) / 2);
-  const needNext = cur.finished && !ms.byInn[nextInn] && (test ? !result.done : cur.inn % 2 === 1 || (tieSO && soConfigured));
+  const needNext = cur.finished && !ms.byInn[nextInn] && (solo ? cur.inn < soloN : test ? !result.done : cur.inn % 2 === 1 || (tieSO && soConfigured));
   const finishedFinal = cur.finished && !needNext;
   const forced: 'next' | 'final' | 'batter' | 'bowler' | null = needNext ? 'next' : finishedFinal ? 'final' : cur.needBatter ? 'batter' : cur.needBowler ? 'bowler' : null;
   const forcedKey = `${cur.inn}-${cur.balls}-${cur.wickets}-${forced}`;
@@ -68,8 +71,9 @@ export function LivePage({ id }: { id: string }) {
 
   const plan = needNext ? planInnings(cfg, ms.squads, nextInn) : null;
   const startNext = () => {
-    if (!plan || !pickA || !pickBowl) return;
-    d({ t: 'start', inn: nextInn, striker: pickA, nonStriker: pickB, bowler: pickBowl });
+    const first = solo ? plan?.batPool[0] : pickA;
+    if (!plan || !first || !pickBowl) return;
+    d({ t: 'start', inn: nextInn, striker: first, nonStriker: solo ? null : pickB, bowler: pickBowl });
     setPickA(null);
     setPickB(null);
     setPickBowl(null);
@@ -103,7 +107,7 @@ export function LivePage({ id }: { id: string }) {
   return (
     <>
       <PageBar
-        title={`${sideName(cfg, cur.battingSide)} batting`}
+        title={solo ? `${turnBatter}'s turn` : `${sideName(cfg, cur.battingSide)} batting`}
         back="/"
         right={
           <Button variant="ghost" size="icon" aria-label="Match menu" onClick={() => setSheet('menu')}>
@@ -119,7 +123,7 @@ export function LivePage({ id }: { id: string }) {
       )}
 
       <div className="glass scoring-score rounded-3xl">
-        <p className="eyebrow mb-2">{cur.isSuper ? 'Super over' : test ? `Test · Innings ${cur.inn} of 4` : `Innings ${cur.inn}`} · {cfg.teamA} v {cfg.teamB}</p>
+        <p className="eyebrow mb-2">{solo ? `Solo · Turn ${cur.inn} of ${soloN}` : cur.isSuper ? 'Super over' : test ? `Test · Innings ${cur.inn} of 4` : `Innings ${cur.inn}`} {solo ? '' : ` · ${cfg.teamA} v ${cfg.teamB}`}</p>
         <p className="big-score number-tick" key={`${cur.runs}-${cur.wickets}`}>
           {cur.runs}
           <span>/{cur.wickets}</span>
@@ -168,10 +172,22 @@ export function LivePage({ id }: { id: string }) {
 
       <div className="chip-row mt-3">
         {cur.freeHit && <span className="rule-chip font-extrabold">FREE HIT</span>}
-        {cur.lone && <span className="rule-chip">Last man stands</span>}
+        {cur.lone && !solo && <span className="rule-chip">Last man stands</span>}
         {cfg.rules.oneTipOneHand && <span className="rule-chip">1 tip 1 hand</span>}
         {cfg.rules.bowlerLimit > 0 && !cur.isSuper && <span className="rule-chip">Bowler limit {cfg.rules.bowlerLimit}</span>}
       </div>
+
+      {solo && (
+        <div className="flat-card mt-3">
+          <p className="eyebrow mb-2">Scores so far</p>
+          {soloRows(cfg, ms).map((r) => (
+            <div key={r.name} className={cn('flex justify-between text-xs py-1', r.state === 'batting' && 'font-extrabold')}>
+              <span>{r.turn}. {r.name}{r.state === 'batting' ? ' *' : ''}</span>
+              <span className="tabular-nums">{r.state === 'waiting' ? 'yet to bat' : `${r.runs} (${r.balls})${r.state === 'done' && r.out ? ' out' : ''}`}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flat-card mt-3">
         {batterChip(cur.striker, true)}
@@ -256,6 +272,9 @@ export function LivePage({ id }: { id: string }) {
       {sheet === 'overs' && (
         <OversSheet st={cur} test={test} total={cfg.overs} poolBalls={ms.pool} usedBefore={ms.pool - cur.maxBalls} onClose={() => setSheet(null)} onSubmit={(o) => { d({ t: 'setOvers', inn: cur.inn, overs: o }); setSheet(null); }} />
       )}
+      {sheet === 'rules' && (
+        <RulesSheet cfg={cfg} solo={solo} onClose={() => setSheet(null)} onSave={(patch) => { store.patchCfg(id, patch); setSheet(null); toast.success('Rules updated'); }} />
+      )}
       {sheet === 'squad' && (
         <SquadSheet
           cfg={cfg}
@@ -281,9 +300,10 @@ export function LivePage({ id }: { id: string }) {
       <GullySheet open={sheet === 'menu'} onClose={() => setSheet(null)} title="Match options">
         <div className="sheet-list">
           <Button variant="ghost" onClick={() => setSheet('bowler')}>Change bowler</Button>
-          <Button variant="ghost" onClick={() => setSheet('retire')}>Retire batsman</Button>
+          {!solo && <Button variant="ghost" onClick={() => setSheet('retire')}>Retire batsman</Button>}
+          <Button variant="ghost" onClick={() => setSheet('rules')}>Change game rules</Button>
           <Button variant="ghost" onClick={() => setSheet('overs')}>{test ? 'Change total overs' : 'Change overs'}</Button>
-          <Button variant="ghost" onClick={() => setSheet('squad')}>Edit players</Button>
+          {!solo && <Button variant="ghost" onClick={() => setSheet('squad')}>Edit players</Button>}
           <Button variant="ghost" onClick={() => setSheet('end')}>End innings now</Button>
           <Button variant="ghost" className="text-destructive" onClick={() => setSheet('abandon')}>Abandon match (no result)</Button>
         </div>
@@ -310,18 +330,20 @@ export function LivePage({ id }: { id: string }) {
       <GullySheet
         open={showForced && forced === 'next'}
         onClose={() => setDismissed(forcedKey)}
-        title={test ? `Innings ${cur.inn} ${cur.finishReason === 'declared' ? 'declared' : 'over'}` : cur.inn === 1 ? 'Innings break' : 'Super over'}
+        title={solo ? `${turnBatter}: ${cur.runs} (${cur.balls})` : test ? `Innings ${cur.inn} ${cur.finishReason === 'declared' ? 'declared' : 'over'}` : cur.inn === 1 ? 'Innings break' : 'Super over'}
         description={
-          test
+          solo
+            ? `Turn over${cur.wickets ? ' (out)' : ''}. ${plan?.batPool[0] ?? ''} bats next. Pick the bowler.`
+            : test
             ? `${sideName(cfg, cur.battingSide)} ${cur.runs}/${cur.wickets}. ${oversLabel(poolLeft(ms))} overs left in the match.${nextInn === 4 ? ` ${sideName(cfg, plan?.battingSide ?? cur.bowlingSide)} need ${testTargetFor(ms)} to win.` : ''}`
             : `${sideName(cfg, cur.battingSide)} ${cur.runs}/${cur.wickets}. ${sideName(cfg, plan?.battingSide ?? cur.bowlingSide)} need ${cur.runs + 1} to win.`
         }
       >
         {plan && (
           <>
-            <Label>Striker</Label>
-            <PickList options={plan.batPool} value={pickA} onChange={(v) => { setPickA(v); if (pickB === v) setPickB(null); }} disabled={(n) => (n === pickBowl ? 'bowling' : null)} />
-            {needTwo && (
+            {!solo && <Label>Striker</Label>}
+            {!solo && <PickList options={plan.batPool} value={pickA} onChange={(v) => { setPickA(v); if (pickB === v) setPickB(null); }} disabled={(n) => (n === pickBowl ? 'bowling' : null)} />}
+            {needTwo && !solo && (
               <>
                 <Label>Non-striker</Label>
                 <PickList options={plan.batPool} value={pickB} onChange={setPickB} disabled={(n) => (n === pickA ? 'striker' : n === pickBowl ? 'bowling' : null)} />
@@ -329,8 +351,8 @@ export function LivePage({ id }: { id: string }) {
             )}
             <Label>Opening bowler</Label>
             <PickList options={plan.bowlPool} value={pickBowl} onChange={setPickBowl} disabled={(n) => (n === pickA || n === pickB ? 'batting' : null)} />
-            <Button variant="brand" size="touch" className="w-full mt-6" disabled={!pickA || !pickBowl || (needTwo && !pickB)} onClick={startNext}>
-              Start innings {nextInn}
+            <Button variant="brand" size="touch" className="w-full mt-6" disabled={(!solo && !pickA) || !pickBowl || (needTwo && !solo && !pickB)} onClick={startNext}>
+              {solo ? `Start ${plan.batPool[0]}'s turn` : `Start innings ${nextInn}`}
             </Button>
           </>
         )}

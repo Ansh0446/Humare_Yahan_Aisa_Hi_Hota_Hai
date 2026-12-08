@@ -6,7 +6,7 @@ import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, User, Use
 import { Button } from '@/components/ui/button';
 import { exportData, useAppStore, type BackupData } from '@/lib/store';
 import { buildBackup, downloadFile, parseBackup, previewImport, type ImportPreview } from '@/lib/backup';
-import { AccountCard } from '@/components/gully/account';
+import { PlayerAvatar } from '@/components/gully/avatar';
 import { ConfirmSheet, GullySheet, PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
 
 export const Route = createFileRoute('/more')({ component: More });
@@ -48,7 +48,14 @@ function More() {
   return (
     <>
       <PageBar title="More" back="/" />
-      <AccountCard />
+      <Link to="/profile" className="flat-card mb-2 flex items-center gap-4">
+        <PlayerAvatar name={st.settings.userName || 'Me'} size={48} photo={st.settings.userPhoto || undefined} />
+        <span className="flex-1 min-w-0">
+          <p className="font-extrabold truncate">{st.settings.userName || 'Your profile'}</p>
+          <small className="text-muted-foreground">My stats, name, photo and Google backup</small>
+        </span>
+        <ChevronRight size={16} />
+      </Link>
       <div className="flat-card">
         <Row to="/tournaments" icon={Trophy} title="Tournaments" text="League and knockout with points table" />
         <Row to="/players" icon={User} title="Players" text={`${st.players.length} saved · search, add, records`} />

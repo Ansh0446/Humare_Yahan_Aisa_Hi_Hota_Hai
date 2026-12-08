@@ -215,3 +215,58 @@ export function SquadSheet({
     </GullySheet>
   );
 }
+
+/** Change the game rules in the middle of a match. They apply to the whole match from now on. */
+export function RulesSheet({ cfg, solo, onClose, onSave }: { cfg: MatchConfig; solo: boolean; onClose: () => void; onSave: (patch: Pick<MatchConfig, 'rules' | 'wideRuns' | 'noBallRuns'>) => void }) {
+  const [rules, setRules] = useState(cfg.rules);
+  const [wide, setWide] = useState(cfg.wideRuns);
+  const [nb, setNb] = useState(cfg.noBallRuns);
+  const penaltyChanged = wide !== cfg.wideRuns || nb !== cfg.noBallRuns;
+  return (
+    <GullySheet open onClose={onClose} title="Change game rules" description="Applies from now on. Balls already played keep their result.">
+      {!solo && (
+        <div className="rule-row flex justify-between gap-4">
+          <div>
+            <p>Last man stands</p>
+            <small>The last batsman bats alone; the innings ends only when he is out.</small>
+          </div>
+          <Toggle label="Last man stands" checked={rules.lastManStands} onChange={(v) => setRules({ ...rules, lastManStands: v })} />
+        </div>
+      )}
+      <div className="rule-row flex justify-between gap-4">
+        <div>
+          <p>One tip, one hand</p>
+          <small>A one-handed catch after one bounce is out.</small>
+        </div>
+        <Toggle label="One tip one hand" checked={rules.oneTipOneHand} onChange={(v) => setRules({ ...rules, oneTipOneHand: v })} />
+      </div>
+      {!solo && (
+        <div className="rule-row flex justify-between gap-4 items-center">
+          <div>
+            <p>Bowler limit</p>
+            <small>{rules.bowlerLimit === 0 ? 'No limit — everyone can bowl.' : `Max ${rules.bowlerLimit} over${rules.bowlerLimit > 1 ? 's' : ''} each.`}</small>
+          </div>
+          <Stepper value={rules.bowlerLimit} onChange={(v) => setRules({ ...rules, bowlerLimit: v })} min={0} max={Math.max(1, cfg.overs)} />
+        </div>
+      )}
+      <div className="rule-row flex justify-between gap-4 items-center">
+        <div>
+          <p>Wide penalty</p>
+          <small>Runs added for a wide.</small>
+        </div>
+        <Stepper value={wide} onChange={setWide} min={0} max={5} />
+      </div>
+      <div className="rule-row flex justify-between gap-4 items-center">
+        <div>
+          <p>No-ball penalty</p>
+          <small>Runs added for a no-ball.</small>
+        </div>
+        <Stepper value={nb} onChange={setNb} min={0} max={5} />
+      </div>
+      {penaltyChanged && <p className="text-xs text-amber mt-3 leading-relaxed">Wide and no-ball penalties are recalculated for the whole match, so earlier wides and no-balls change too.</p>}
+      <Button variant="brand" size="touch" className="w-full mt-5" onClick={() => onSave({ rules, wideRuns: wide, noBallRuns: nb })}>
+        Save rules
+      </Button>
+    </GullySheet>
+  );
+}

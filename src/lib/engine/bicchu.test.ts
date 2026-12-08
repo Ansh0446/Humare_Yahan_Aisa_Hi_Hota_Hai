@@ -78,3 +78,27 @@ describe('1 v 1 with a bicchu', () => {
     expect(replay(c, ev).current!.bowler).toBe('B1');
   });
 });
+
+describe('bicchu career', () => {
+  const rec = (ev: Ev[]) => ({ cfg: cfg(), events: ev });
+  it('batting and bowling for the SAME team is 1 match', async () => {
+    const { buildCareer } = await import('./stats');
+    const ev: Ev[] = [{ t: 'start', inn: 1, striker: 'A1', nonStriker: 'Bic', bowler: 'B1' }, R(1, 1), R(1, 1), { t: 'end', inn: 1 }, { t: 'start', inn: 2, striker: 'B1', nonStriker: 'B2', bowler: 'Bic' }, R(2, 1)];
+    const c = buildCareer([rec(ev)])['Bic']!;
+    expect(c.matches).toBe(1);
+    expect(c.batInns).toBe(1);
+    expect(c.bBalls).toBe(1);
+  });
+  it('playing for BOTH teams is 2 matches', async () => {
+    const { buildCareer } = await import('./stats');
+    const ev: Ev[] = [{ t: 'start', inn: 1, striker: 'A1', nonStriker: 'Bic', bowler: 'B1' }, R(1, 2), { t: 'end', inn: 1 }, { t: 'start', inn: 2, striker: 'B1', nonStriker: 'Bic', bowler: 'A1' }, R(2, 4)];
+    const c = buildCareer([rec(ev)])['Bic']!;
+    expect(c.matches).toBe(2);
+    expect(c.batInns).toBe(2);
+  });
+  it('a bicchu who did nothing is not counted', async () => {
+    const { buildCareer } = await import('./stats');
+    const ev: Ev[] = [{ t: 'start', inn: 1, striker: 'A1', nonStriker: 'A2', bowler: 'B1' }, R(1, 1)];
+    expect(buildCareer([rec(ev)])['Bic']).toBeUndefined();
+  });
+});

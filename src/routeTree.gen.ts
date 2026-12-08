@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as MoreRouteImport } from './routes/more'
 import { Route as NewMatchRouteImport } from './routes/new-match'
 import { Route as PlayersRouteImport } from './routes/players'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as LiveIdRouteImport } from './routes/live.$id'
@@ -43,6 +44,11 @@ const NewMatchRoute = NewMatchRouteImport.update({
 const PlayersRoute = PlayersRouteImport.update({
   id: '/players',
   path: '/players',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RulesRoute = RulesRouteImport.update({
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/more': typeof MoreRoute
   '/new-match': typeof NewMatchRoute
   '/players': typeof PlayersRoute
+  '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
   '/live/$id': typeof LiveIdRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/more': typeof MoreRoute
   '/new-match': typeof NewMatchRoute
   '/players': typeof PlayersRoute
+  '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
   '/live/$id': typeof LiveIdRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/more': typeof MoreRoute
   '/new-match': typeof NewMatchRoute
   '/players': typeof PlayersRoute
+  '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
   '/live/$id': typeof LiveIdRoute
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/new-match'
     | '/players'
+    | '/profile'
     | '/rules'
     | '/teams'
     | '/live/$id'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/new-match'
     | '/players'
+    | '/profile'
     | '/rules'
     | '/teams'
     | '/live/$id'
@@ -194,6 +205,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/new-match'
     | '/players'
+    | '/profile'
     | '/rules'
     | '/teams'
     | '/live/$id'
@@ -212,6 +224,7 @@ export interface RootRouteChildren {
   MoreRoute: typeof MoreRoute
   NewMatchRoute: typeof NewMatchRoute
   PlayersRoute: typeof PlayersRoute
+  ProfileRoute: typeof ProfileRoute
   RulesRoute: typeof RulesRoute
   TeamsRoute: typeof TeamsRoute
   LiveIdRoute: typeof LiveIdRoute
@@ -253,6 +266,13 @@ declare module '@tanstack/react-router' {
       path: '/players'
       fullPath: '/players'
       preLoaderRoute: typeof PlayersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rules': {
@@ -340,6 +360,7 @@ const rootRouteChildren: RootRouteChildren = {
   MoreRoute: MoreRoute,
   NewMatchRoute: NewMatchRoute,
   PlayersRoute: PlayersRoute,
+  ProfileRoute: ProfileRoute,
   RulesRoute: RulesRoute,
   TeamsRoute: TeamsRoute,
   LiveIdRoute: LiveIdRoute,

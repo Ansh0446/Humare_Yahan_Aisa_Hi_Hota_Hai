@@ -71,11 +71,9 @@ export function Shell({ children }: { children: ReactNode }) {
         {path === '/' && (
           <header className="app-header" style={{ margin: '0 -22px' }}>
             <Logo />
-            {(userName || userPhoto) && (
-              <Link to="/more" aria-label="Profile" className="flex items-center gap-2 text-sm font-medium">
-                <PlayerAvatar name={userName || 'Me'} size={32} photo={userPhoto || undefined} />
-              </Link>
-            )}
+            <Link to="/profile" aria-label="Profile" className="flex items-center gap-2 text-sm font-medium">
+              <PlayerAvatar name={userName || 'Me'} size={32} photo={userPhoto || undefined} />
+            </Link>
           </header>
         )}
         {ready ? (

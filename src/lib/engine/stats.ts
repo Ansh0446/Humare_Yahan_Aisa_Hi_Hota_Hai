@@ -1,6 +1,6 @@
 import { replay, type MatchState } from './innings';
 import { computeResult } from './result';
-import { sideName, sideOf, type MatchConfig, type MatchRecord, type Side } from './types';
+import { isSolo, sideName, sideOf, type MatchConfig, type MatchRecord, type Side } from './types';
 
 export interface PlayerMatchStats {
   name: string;
@@ -94,6 +94,56 @@ export function matchPlayerStats(cfg: MatchConfig, ms: MatchState): Record<strin
         p.stumpings += f.stumpings;
       }
     }
+  }
+  return out;
+}
+
+/**
+ * A bicchu plays for both teams, so each team he took part for is a separate appearance:
+ * batting or bowling/fielding for one team = 1 match, for both teams = 2 matches.
+ */
+export function bicchuStints(cfg: MatchConfig, ms: MatchState): PlayerMatchStats[] {
+  const name = cfg.bicchu;
+  if (!name) return [];
+  const out: PlayerMatchStats[] = [];
+  for (const side of ['A', 'B'] as const) {
+    const p = blank(name, side);
+    let played = false;
+    for (const st of ms.innings) {
+      if (st.isSuper) continue;
+      if (st.battingSide === side) {
+        const b = st.batters.find((x) => x.name === name);
+        if (b) {
+          played = true;
+          p.batted = true;
+          p.runs += b.runs;
+          p.balls += b.balls;
+          p.fours += b.fours;
+          p.sixes += b.sixes;
+          p.out = b.out;
+          p.how = b.out ? b.how : b.retired === 'hurt' ? 'retired hurt' : 'not out';
+        }
+      } else {
+        const bw = st.bowlers.find((x) => x.name === name);
+        if (bw) {
+          played = true;
+          p.bowled = true;
+          p.bBalls += bw.balls;
+          p.bRuns += bw.runs;
+          p.wickets += bw.wickets;
+          p.maidens += bw.maidens;
+          p.dots += bw.dots;
+        }
+        const f = st.fielding[name];
+        if (f) {
+          played = true;
+          p.catches += f.catches;
+          p.runouts += f.runouts;
+          p.stumpings += f.stumpings;
+        }
+      }
+    }
+    if (played) out.push(p);
   }
   return out;
 }
@@ -232,8 +282,10 @@ export function buildCareer(records: MatchRecord[]): Record<string, Career> {
     const stats = matchPlayerStats(rec.cfg, ms);
     const potm = rec.cfg.status === 'completed' ? playerOfMatch(rec.cfg, ms) : null;
     const rank = rankMvp(rec.cfg, ms);
-    for (const p of Object.values(stats)) {
-      if (!p.side) continue;
+    const seenPts = new Set<string>();
+    const list = Object.values(stats).flatMap((x) => (x.name === rec.cfg.bicchu ? bicchuStints(rec.cfg, ms) : [x]));
+    for (const p of list) {
+      if (!p.side && p.name !== rec.cfg.bicchu && !isSolo(rec.cfg)) continue;
       const c = (out[p.name] ??= newCareer(p.name));
       c.matches += 1;
       if (p.batted) {
@@ -267,9 +319,11 @@ export function buildCareer(records: MatchRecord[]): Record<string, Career> {
       c.catches += p.catches;
       c.runouts += p.runouts;
       c.stumpings += p.stumpings;
-      const pts = rank.find((r) => r.name === p.name)?.points.total ?? 0;
-      c.mvp += pts;
-      if (potm && potm.name === p.name) c.mvpAwards += 1;
+      if (!seenPts.has(p.name)) {
+        seenPts.add(p.name);
+        c.mvp += rank.find((r) => r.name === p.name)?.points.total ?? 0;
+        if (potm && potm.name === p.name) c.mvpAwards += 1;
+      }
     }
   }
   for (const c of Object.values(out)) {
@@ -301,6 +355,7 @@ export function teamHeadToHead(records: MatchRecord[], x: string, y: string): Te
   const sorted = [...records].sort((a, b) => b.cfg.createdAt - a.cfg.createdAt);
   for (const rec of sorted) {
     const { cfg } = rec;
+    if (isSolo(cfg)) continue;
     const pair = [cfg.teamA, cfg.teamB];
     if (!(pair.includes(x) && pair.includes(y))) continue;
     const ms = replay(cfg, rec.events);
@@ -384,7 +439,7 @@ export function teamRecords(records: MatchRecord[]): TeamRecord[] {
   for (const rec of records) {
     const ms = replay(rec.cfg, rec.events);
     const r = computeResult(rec.cfg, ms);
-    if (!r.done || rec.cfg.noResult) continue;
+    if (!r.done || rec.cfg.noResult || isSolo(rec.cfg)) continue;
     const a = get(rec.cfg.teamA);
     const b = get(rec.cfg.teamB);
     a.played += 1;
