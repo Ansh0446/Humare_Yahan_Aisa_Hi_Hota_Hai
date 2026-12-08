@@ -78,6 +78,7 @@ export function LivePage({ id }: { id: string }) {
 
   const bowlers = cur.isSuper ? planInnings(cfg, ms.squads, cur.inn).bowlPool : ms.squads[cur.bowlingSide];
   const status = (n: string) => {
+    if (n === cur.striker || n === cur.nonStriker) return 'batting'; // a bicchu at the crease cannot bowl
     const s = bowlerStatus(cfg, cur, n);
     return s === 'limit' ? 'limit' : s === 'consecutive' ? 'bowled last' : null;
   };
@@ -274,7 +275,7 @@ export function LivePage({ id }: { id: string }) {
       </GullySheet>
 
       <GullySheet open={sheet === 'bowler'} onClose={() => setSheet(null)} title="Change bowler" description="Swap the bowler mid-over, for example if one is injured.">
-        <PickList options={bowlers} value={cur.bowler} onChange={(n) => { d({ t: 'newBowler', inn: cur.inn, name: n }); setSheet(null); }} disabled={(n) => (n === cur.bowler ? null : bowlerStatus(cfg, cur, n) === 'limit' ? 'limit' : null)} />
+        <PickList options={bowlers} value={cur.bowler} onChange={(n) => { d({ t: 'newBowler', inn: cur.inn, name: n }); setSheet(null); }} disabled={(n) => (n === cur.bowler ? null : n === cur.striker || n === cur.nonStriker ? 'batting' : bowlerStatus(cfg, cur, n) === 'limit' ? 'limit' : null)} />
       </GullySheet>
 
       <GullySheet open={sheet === 'menu'} onClose={() => setSheet(null)} title="Match options">
@@ -298,6 +299,7 @@ export function LivePage({ id }: { id: string }) {
           options={availableBatters(cfg, cur, ms.squads)}
           value={null}
           onChange={(name) => d({ t: 'newBatter', inn: cur.inn, name })}
+          disabled={(n) => (n === cur.bowler ? 'bowling' : null)}
         />
       </GullySheet>
 
@@ -318,15 +320,15 @@ export function LivePage({ id }: { id: string }) {
         {plan && (
           <>
             <Label>Striker</Label>
-            <PickList options={plan.batPool} value={pickA} onChange={(v) => { setPickA(v); if (pickB === v) setPickB(null); }} />
+            <PickList options={plan.batPool} value={pickA} onChange={(v) => { setPickA(v); if (pickB === v) setPickB(null); }} disabled={(n) => (n === pickBowl ? 'bowling' : null)} />
             {needTwo && (
               <>
                 <Label>Non-striker</Label>
-                <PickList options={plan.batPool} value={pickB} onChange={setPickB} disabled={(n) => (n === pickA ? 'striker' : null)} />
+                <PickList options={plan.batPool} value={pickB} onChange={setPickB} disabled={(n) => (n === pickA ? 'striker' : n === pickBowl ? 'bowling' : null)} />
               </>
             )}
             <Label>Opening bowler</Label>
-            <PickList options={plan.bowlPool} value={pickBowl} onChange={setPickBowl} />
+            <PickList options={plan.bowlPool} value={pickBowl} onChange={setPickBowl} disabled={(n) => (n === pickA || n === pickB ? 'batting' : null)} />
             <Button variant="brand" size="touch" className="w-full mt-6" disabled={!pickA || !pickBowl || (needTwo && !pickB)} onClick={startNext}>
               Start innings {nextInn}
             </Button>

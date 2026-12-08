@@ -2,7 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, Users } from 'lucide-react';
+import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, User, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { exportData, useAppStore, type BackupData } from '@/lib/store';
 import { buildBackup, downloadFile, parseBackup, previewImport, type ImportPreview } from '@/lib/backup';
@@ -11,7 +11,7 @@ import { ConfirmSheet, GullySheet, PageBar, Segment, Stepper, Toggle } from '@/c
 
 export const Route = createFileRoute('/more')({ component: More });
 
-function Row({ to, icon: Icon, title, text }: { to: '/teams' | '/rules' | '/tournaments'; icon: typeof Users; title: string; text: string }) {
+function Row({ to, icon: Icon, title, text }: { to: '/teams' | '/rules' | '/tournaments' | '/players'; icon: typeof Users; title: string; text: string }) {
   return (
     <Link to={to} className="list-row">
       <span className="tournament-icon" style={{ height: 38 }}>
@@ -51,7 +51,8 @@ function More() {
       <AccountCard />
       <div className="flat-card">
         <Row to="/tournaments" icon={Trophy} title="Tournaments" text="League and knockout with points table" />
-        <Row to="/teams" icon={Users} title="Teams & players" text={`${st.teams.length} teams · ${st.players.length} players`} />
+        <Row to="/players" icon={User} title="Players" text={`${st.players.length} saved · search, add, records`} />
+        <Row to="/teams" icon={Users} title="Teams" text={`${st.teams.length} saved teams`} />
         <Row to="/rules" icon={Shield} title="Gully rules" text="Presets and defaults for new matches" />
       </div>
 

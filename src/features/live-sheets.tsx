@@ -35,7 +35,7 @@ export function BallSheet({
   const [out, setOut] = useState<string | null>(null);
 
   const types = TYPES.filter((t) => (t !== 'Caught (1T1H)' || cfg.rules.oneTipOneHand) && wicketAllowed(ballKind, t, st.freeHit));
-  const fielders = ms.squads[st.bowlingSide];
+  const fielders = ms.squads[st.bowlingSide].filter((n) => n !== st.striker && n !== st.nonStriker);
   const pickType = (t: WicketType) => {
     setType(t);
     setFielder(null); // the keeper changes often in gully cricket, so it is asked every time
@@ -197,7 +197,7 @@ export function SquadSheet({
           <Label>{s === 'A' ? cfg.teamA : cfg.teamB} ({ms.squads[s].length})</Label>
           <div className="chip-row">
             {ms.squads[s].map((n) => (
-              <Button key={n} variant="chip" disabled={used.has(n) || ms.squads[s].length <= 2} onClick={() => onRemove(s, n)} title={used.has(n) ? 'Already played' : 'Remove'}>
+              <Button key={n} variant="chip" disabled={used.has(n) || n === cfg.bicchu || ms.squads[s].length <= 2} onClick={() => onRemove(s, n)} title={n === cfg.bicchu ? 'Bicchu plays for both sides' : used.has(n) ? 'Already played' : 'Remove'}>
                 {n} ✕
               </Button>
             ))}

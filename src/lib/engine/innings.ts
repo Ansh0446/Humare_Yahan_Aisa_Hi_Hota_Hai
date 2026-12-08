@@ -341,7 +341,9 @@ function applyNewBatter(cfg: MatchConfig, st: InningsState, name: string, squads
 }
 
 function autoBatter(cfg: MatchConfig, st: InningsState, squads: Record<Side, string[]>) {
-  const next = availableBatters(cfg, st, squads)[0];
+  const avail = availableBatters(cfg, st, squads);
+  // a bicchu who is bowling right now cannot walk in to bat
+  const next = avail.find((n) => n !== st.bowler) ?? avail[0];
   if (next) applyNewBatter(cfg, st, next, squads);
   else finish(st, 'allout');
 }
@@ -356,7 +358,10 @@ function bowlingPool(cfg: MatchConfig, st: InningsState, squads: Record<Side, st
 }
 
 function autoBowler(cfg: MatchConfig, st: InningsState, squads: Record<Side, string[]>) {
-  const pool = bowlingPool(cfg, st, squads);
+  // a bicchu who is batting right now cannot bowl
+  const all = bowlingPool(cfg, st, squads);
+  const free = all.filter((n) => n !== st.striker && n !== st.nonStriker);
+  const pool = free.length ? free : all;
   const pick = pool.find((n) => bowlerStatus(cfg, st, n) === 'ok') ?? pool.find((n) => n !== st.lastOverBowler) ?? pool[0];
   if (pick) {
     st.bowler = pick;

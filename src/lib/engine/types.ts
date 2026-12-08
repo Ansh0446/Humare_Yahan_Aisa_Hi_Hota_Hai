@@ -40,6 +40,8 @@ export interface MatchConfig {
   teamA: string;
   teamB: string;
   squads: Record<Side, string[]>;
+  /** Bicchu: one common player listed in BOTH squads. He bats for whoever bats and fields for whoever fields. */
+  bicchu?: string | undefined;
   captains: Partial<Record<Side, string>>;
   keepers: Partial<Record<Side, string>>;
   /** Limited overs: overs per innings. Test: total overs shared by the whole match. */
@@ -97,4 +99,4 @@ export const isTest = (cfg: MatchConfig) => cfg.format === 'test';
 export const formatLabel = (cfg: MatchConfig) => (isTest(cfg) ? `Test · ${cfg.overs} overs total` : `${cfg.overs} overs`);
 export const sideName = (cfg: MatchConfig, side: Side) => (side === 'A' ? cfg.teamA : cfg.teamB);
 export const sideOf = (cfg: MatchConfig, name: string): Side | null =>
-  cfg.squads.A.includes(name) ? 'A' : cfg.squads.B.includes(name) ? 'B' : null;
+  name === cfg.bicchu ? null : cfg.squads.A.includes(name) ? 'A' : cfg.squads.B.includes(name) ? 'B' : null;

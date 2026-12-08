@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
 import { PhotoButton } from '@/components/gully/avatar';
+import { PlayerPickerSheet } from '@/components/gully/player-picker';
 import { Label, PickList } from '@/components/gully/pickers';
 import { planInnings } from '@/lib/engine/innings';
 import { other, type MatchConfig, type Rules, type Side } from '@/lib/engine/types';
 import { resolveFixtures } from '@/lib/engine/tournament';
 import { coordsLabel, getPosition, mapLink, placeName, type Geo } from '@/lib/location';
-import { LocateFixed, MapPin, Map as MapIcon, X } from 'lucide-react';
+import { ChevronDown, LocateFixed, MapPin, Map as MapIcon, X } from 'lucide-react';
 import { MapPicker } from '@/components/gully/map-picker';
 
 const search = z.object({ t: z.string().optional(), f: z.string().optional() });
@@ -48,6 +49,8 @@ function NewMatch() {
     A: st.teams.find((t) => t.name === fixture?.teamA)?.players ?? [],
     B: st.teams.find((t) => t.name === fixture?.teamB)?.players ?? [],
   }));
+  const [bicchu, setBicchu] = useState('');
+  const [picking, setPicking] = useState<{ side: Side | 'bicchu'; i: number } | null>(null);
   const [slotPhotos, setSlotPhotos] = useState<Record<Side, (string | null | undefined)[]>>({ A: [], B: [] });
   const [captains, setCaptains] = useState<Partial<Record<Side, string>>>({});
   const [format, setFormat] = useState<'limited' | 'test'>('limited');
@@ -71,7 +74,9 @@ function NewMatch() {
   const [nonStriker, setNonStriker] = useState('');
   const [bowler, setBowler] = useState('');
 
-  const squad = (s: Side) => Array.from({ length: size }, (_, i) => (names[s][i] ?? '').trim());
+  const own = (s: Side) => Array.from({ length: size }, (_, i) => (names[s][i] ?? '').trim());
+  /** The bicchu (common player) is listed in both squads so he bats and fields for whoever needs him. */
+  const squad = (s: Side) => (bicchu ? [...own(s), bicchu] : own(s));
   const teamName = (s: Side) => (s === 'A' ? teamA : teamB).trim();
   const battingFirst: Side = choice === 'bat' ? tossWinner : other(tossWinner);
 
@@ -81,8 +86,8 @@ function NewMatch() {
       if (teamName('A').toLowerCase() === teamName('B').toLowerCase()) return 'Team names must differ';
     }
     if (step === 1) {
-      const all = [...squad('A'), ...squad('B')];
-      if (all.some((n) => !n)) return 'Give every player a name';
+      const all = [...own('A'), ...own('B'), ...(bicchu ? [bicchu] : [])];
+      if (all.some((n) => !n)) return 'Pick a player for every slot';
       const low = all.map((n) => n.toLowerCase());
       if (new Set(low).size !== low.length) return 'Player names must be unique across both teams';
     }
@@ -106,6 +111,7 @@ function NewMatch() {
     teamA: teamName('A'),
     teamB: teamName('B'),
     squads: { A: squad('A'), B: squad('B') },
+    bicchu: bicchu || undefined,
     captains,
     keepers: {},
     overs,
@@ -137,8 +143,8 @@ function NewMatch() {
       }),
     );
     st.createMatch({ cfg, events: [{ t: 'start', inn: 1, striker, nonStriker: nonStriker || null, bowler }] });
-    st.addTeam(cfg.teamA, cfg.squads.A);
-    st.addTeam(cfg.teamB, cfg.squads.B);
+    st.addTeam(cfg.teamA, own('A'));
+    st.addTeam(cfg.teamB, own('B'));
     cfg.squads.A.concat(cfg.squads.B).forEach((p) => st.addPlayer(p));
     void nav({ to: '/live/$id', params: { id: cfg.id } });
   };
@@ -267,11 +273,6 @@ function NewMatch() {
             <span className="text-sm font-bold">Players per side</span>
             <Stepper value={size} onChange={setSize} min={2} max={15} />
           </div>
-          <datalist id="pool">
-            {st.players.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
           {(['A', 'B'] as const).map((s) => (
             <div key={s} className="flat-card mt-4">
               <p className="font-extrabold text-sm mb-3">{teamName(s)}</p>
@@ -289,27 +290,56 @@ function NewMatch() {
                       })
                     }
                   />
-                  <input
-                    list="pool"
-                    className="field"
-                    placeholder={`Player ${i + 1}`}
+                  <button
+                    type="button"
+                    className="field flex items-center justify-between text-left"
                     aria-label={`${teamName(s)} player ${i + 1}`}
-                    value={names[s][i] ?? ''}
-                    onChange={(e) =>
-                      setNames((n) => {
-                        const copy = [...n[s]];
-                        while (copy.length <= i) copy.push('');
-                        copy[i] = e.target.value;
-                        return { ...n, [s]: copy };
-                      })
-                    }
-                  />
+                    onClick={() => setPicking({ side: s, i })}
+                  >
+                    <span className={names[s][i]?.trim() ? 'font-bold truncate' : 'text-muted-foreground'}>{names[s][i]?.trim() || `Select player ${i + 1}`}</span>
+                    <ChevronDown size={16} className="text-muted-foreground shrink-0" />
+                  </button>
                 </div>
               ))}
               <Label>Captain</Label>
-              <PickList options={squad(s).filter(Boolean)} value={captains[s]} onChange={(v) => setCaptains({ ...captains, [s]: v })} />
+              <PickList options={own(s).filter(Boolean)} value={captains[s]} onChange={(v) => setCaptains({ ...captains, [s]: v })} />
             </div>
           ))}
+          <div className="flat-card mt-4">
+            <p className="font-extrabold text-sm">Bicchu (optional)</p>
+            <p className="text-xs text-muted-foreground mt-1 mb-3 leading-relaxed">One common player who bats and fields for whichever team needs him. Odd number of players? Make the extra one the bicchu.</p>
+            <div className="flex items-center gap-2">
+              <button type="button" className="field flex items-center justify-between text-left" aria-label="Bicchu" onClick={() => setPicking({ side: 'bicchu', i: 0 })}>
+                <span className={bicchu ? 'font-bold truncate' : 'text-muted-foreground'}>{bicchu || 'Select bicchu'}</span>
+                <ChevronDown size={16} className="text-muted-foreground shrink-0" />
+              </button>
+              {bicchu && (
+                <Button variant="secondary" aria-label="Remove bicchu" onClick={() => setBicchu('')}>
+                  <X />
+                </Button>
+              )}
+            </div>
+          </div>
+          <PlayerPickerSheet
+            open={!!picking}
+            onClose={() => setPicking(null)}
+            title={picking?.side === 'bicchu' ? 'Select bicchu' : 'Select player'}
+            exclude={[...own('A'), ...own('B'), bicchu].filter((n) => n && n !== (picking ? (picking.side === 'bicchu' ? bicchu : (names[picking.side][picking.i] ?? '').trim()) : ''))}
+            onPick={(n) => {
+              if (!picking) return;
+              if (picking.side === 'bicchu') setBicchu(n);
+              else {
+                const { side, i } = picking;
+                setNames((m) => {
+                  const copy = [...m[side]];
+                  while (copy.length <= i) copy.push('');
+                  copy[i] = n;
+                  return { ...m, [side]: copy };
+                });
+              }
+              setPicking(null);
+            }}
+          />
         </>
       )}
 
@@ -411,15 +441,15 @@ function NewMatch() {
       {step === 5 && plan && (
         <>
           <Label>Striker ({teamName(plan.battingSide)})</Label>
-          <PickList options={plan.batPool} value={striker} onChange={(v) => { setStriker(v); if (nonStriker === v) setNonStriker(''); }} />
+          <PickList options={plan.batPool} value={striker} onChange={(v) => { setStriker(v); if (nonStriker === v) setNonStriker(''); }} disabled={(n) => (n === bowler ? 'bowling' : null)} />
           {size > 1 && (
             <>
               <Label>Non-striker</Label>
-              <PickList options={plan.batPool} value={nonStriker} onChange={setNonStriker} disabled={(n) => (n === striker ? 'striker' : null)} />
+              <PickList options={plan.batPool} value={nonStriker} onChange={setNonStriker} disabled={(n) => (n === striker ? 'striker' : n === bowler ? 'bowling' : null)} />
             </>
           )}
           <Label>Opening bowler ({teamName(plan.bowlingSide)})</Label>
-          <PickList options={plan.bowlPool} value={bowler} onChange={setBowler} />
+          <PickList options={plan.bowlPool} value={bowler} onChange={setBowler} disabled={(n) => (n === striker || n === nonStriker ? 'batting' : null)} />
         </>
       )}
 
