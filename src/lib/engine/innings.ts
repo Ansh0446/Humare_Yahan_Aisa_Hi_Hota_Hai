@@ -231,11 +231,16 @@ export function availableBatters(cfg: MatchConfig, st: InningsState, squads: Rec
 }
 
 export type BowlerStatus = 'ok' | 'limit' | 'consecutive';
-export function bowlerStatus(cfg: MatchConfig, st: InningsState, name: string): BowlerStatus {
+export function bowlerStatus(cfg: MatchConfig, st: InningsState, name: string, squads?: Record<Side, string[]>): BowlerStatus {
   const limit = st.isSuper ? 0 : cfg.rules.bowlerLimit;
   const balls = getBowl(st, name)?.balls ?? 0;
   if (limit > 0 && balls >= limit * 6) return 'limit';
-  if (st.lastOverBowler === name && st.curOverLegal === 0 && st.balls > 0 && st.balls % 6 === 0) return 'consecutive';
+  if (st.lastOverBowler === name && st.curOverLegal === 0 && st.balls > 0 && st.balls % 6 === 0) {
+    // tiny sides (e.g. 1 v 1): if nobody else can bowl, the same bowler may carry on
+    const pool = st.isSuper ? [] : (squads ?? cfg.squads)[st.bowlingSide];
+    const someoneElse = pool.some((n) => n !== name && n !== st.striker && n !== st.nonStriker && !(limit > 0 && (getBowl(st, n)?.balls ?? 0) >= limit * 6));
+    if (st.isSuper || someoneElse) return 'consecutive';
+  }
   return 'ok';
 }
 
@@ -362,7 +367,7 @@ function autoBowler(cfg: MatchConfig, st: InningsState, squads: Record<Side, str
   const all = bowlingPool(cfg, st, squads);
   const free = all.filter((n) => n !== st.striker && n !== st.nonStriker);
   const pool = free.length ? free : all;
-  const pick = pool.find((n) => bowlerStatus(cfg, st, n) === 'ok') ?? pool.find((n) => n !== st.lastOverBowler) ?? pool[0];
+  const pick = pool.find((n) => bowlerStatus(cfg, st, n, squads) === 'ok') ?? pool.find((n) => n !== st.lastOverBowler) ?? pool[0];
   if (pick) {
     st.bowler = pick;
     ensureBowl(st, pick);

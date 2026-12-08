@@ -79,7 +79,7 @@ export function LivePage({ id }: { id: string }) {
   const bowlers = cur.isSuper ? planInnings(cfg, ms.squads, cur.inn).bowlPool : ms.squads[cur.bowlingSide];
   const status = (n: string) => {
     if (n === cur.striker || n === cur.nonStriker) return 'batting'; // a bicchu at the crease cannot bowl
-    const s = bowlerStatus(cfg, cur, n);
+    const s = bowlerStatus(cfg, cur, n, ms.squads);
     return s === 'limit' ? 'limit' : s === 'consecutive' ? 'bowled last' : null;
   };
   const batterChip = (n: string | null, strike: boolean) => {
@@ -275,7 +275,7 @@ export function LivePage({ id }: { id: string }) {
       </GullySheet>
 
       <GullySheet open={sheet === 'bowler'} onClose={() => setSheet(null)} title="Change bowler" description="Swap the bowler mid-over, for example if one is injured.">
-        <PickList options={bowlers} value={cur.bowler} onChange={(n) => { d({ t: 'newBowler', inn: cur.inn, name: n }); setSheet(null); }} disabled={(n) => (n === cur.bowler ? null : n === cur.striker || n === cur.nonStriker ? 'batting' : bowlerStatus(cfg, cur, n) === 'limit' ? 'limit' : null)} />
+        <PickList options={bowlers} value={cur.bowler} onChange={(n) => { d({ t: 'newBowler', inn: cur.inn, name: n }); setSheet(null); }} disabled={(n) => (n === cur.bowler ? null : n === cur.striker || n === cur.nonStriker ? 'batting' : bowlerStatus(cfg, cur, n, ms.squads) === 'limit' ? 'limit' : null)} />
       </GullySheet>
 
       <GullySheet open={sheet === 'menu'} onClose={() => setSheet(null)} title="Match options">

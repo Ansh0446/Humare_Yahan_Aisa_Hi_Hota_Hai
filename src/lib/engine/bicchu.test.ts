@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replay } from './innings';
+import { bowlerStatus, replay } from './innings';
 import { matchPlayerStats } from './stats';
 import { sideOf, type BallEv, type Ev, type MatchConfig } from './types';
 import { cleanName, isNameTaken, playerNameError, searchPlayers } from '../players';
@@ -63,5 +63,18 @@ describe('player names', () => {
   });
   it('searches and sorts', () => {
     expect(searchPlayers(['Zed', 'Amit', 'amar'], 'am')).toEqual(['amar', 'Amit']);
+  });
+});
+
+describe('1 v 1 with a bicchu', () => {
+  it('the only bowler may bowl back-to-back overs', () => {
+    const c = cfg();
+    c.squads = { A: ['A1', 'Bic'], B: ['B1', 'Bic'] };
+    const ev: Ev[] = [{ t: 'start', inn: 1, striker: 'A1', nonStriker: 'Bic', bowler: 'B1' }];
+    for (let i = 0; i < 6; i++) ev.push(R(1, 1));
+    const ms = replay(c, ev);
+    expect(bowlerStatus(c, ms.current!, 'B1', ms.squads)).toBe('ok');
+    ev.push(R(1, 0));
+    expect(replay(c, ev).current!.bowler).toBe('B1');
   });
 });
