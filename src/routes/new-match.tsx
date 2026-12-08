@@ -93,7 +93,7 @@ function NewMatch() {
     }
     if (step === 5) {
       if (!striker || !bowler) return 'Pick an opener and a bowler';
-      if (!nonStriker && size > 1) return 'Pick the non-striker';
+      if (!nonStriker && squad(battingFirst).length > 1) return 'Pick the non-striker';
     }
     return null;
   };
@@ -271,7 +271,7 @@ function NewMatch() {
         <>
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-bold">Players per side</span>
-            <Stepper value={size} onChange={setSize} min={2} max={15} />
+            <Stepper value={size} onChange={setSize} min={bicchu ? 1 : 2} max={15} />
           </div>
           {(['A', 'B'] as const).map((s) => (
             <div key={s} className="flat-card mt-4">
@@ -299,6 +299,11 @@ function NewMatch() {
                     <span className={names[s][i]?.trim() ? 'font-bold truncate' : 'text-muted-foreground'}>{names[s][i]?.trim() || `Select player ${i + 1}`}</span>
                     <ChevronDown size={16} className="text-muted-foreground shrink-0" />
                   </button>
+                  {names[s][i]?.trim() && (
+                    <Button variant="secondary" aria-label={`Remove ${names[s][i]}`} onClick={() => setNames((m) => { const copy = [...m[s]]; copy[i] = ''; return { ...m, [s]: copy }; })}>
+                      <X />
+                    </Button>
+                  )}
                 </div>
               ))}
               <Label>Captain</Label>
@@ -314,7 +319,7 @@ function NewMatch() {
                 <ChevronDown size={16} className="text-muted-foreground shrink-0" />
               </button>
               {bicchu && (
-                <Button variant="secondary" aria-label="Remove bicchu" onClick={() => setBicchu('')}>
+                <Button variant="secondary" aria-label="Remove bicchu" onClick={() => { setBicchu(''); if (size < 2) setSize(2); }}>
                   <X />
                 </Button>
               )}
@@ -442,7 +447,7 @@ function NewMatch() {
         <>
           <Label>Striker ({teamName(plan.battingSide)})</Label>
           <PickList options={plan.batPool} value={striker} onChange={(v) => { setStriker(v); if (nonStriker === v) setNonStriker(''); }} disabled={(n) => (n === bowler ? 'bowling' : null)} />
-          {size > 1 && (
+          {plan.batPool.length > 1 && (
             <>
               <Label>Non-striker</Label>
               <PickList options={plan.batPool} value={nonStriker} onChange={setNonStriker} disabled={(n) => (n === striker ? 'striker' : n === bowler ? 'bowling' : null)} />
