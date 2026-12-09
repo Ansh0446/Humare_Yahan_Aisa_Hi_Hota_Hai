@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMemo } from 'react';
-import { ArrowRight, Flame, Target, Trophy } from 'lucide-react';
+import { ArrowRight, Flame, Hand, Target, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { matchView } from '@/lib/hooks';
@@ -10,6 +10,24 @@ import { buildCareer } from '@/lib/engine/stats';
 import { pointsTable } from '@/lib/engine/tournament';
 
 export const Route = createFileRoute('/')({ component: Home });
+
+function MiniGames() {
+  return (
+    <>
+      <Section title="Mini games" />
+      <Link to="/games/hand-cricket" className="tournament-card">
+        <span className="tournament-icon">
+          <Hand />
+        </span>
+        <span className="min-w-0">
+          <strong className="block text-sm truncate">Hand Cricket (odd even)</strong>
+          <small className="text-[10px] text-muted-foreground">Vs computer · Normal and Multiply modes</small>
+        </span>
+        <ArrowRight size={16} />
+      </Link>
+    </>
+  );
+}
 
 function Home() {
   const matches = useAppStore((s) => s.matches);
@@ -45,6 +63,7 @@ function Home() {
             </div>
           }
         />
+        <MiniGames />
       </>
     );
   }
@@ -92,6 +111,8 @@ function Home() {
           </div>
         </>
       )}
+
+      <MiniGames />
 
       <Section title="Overall" to="/stats" />
       <div className="stats-strip">

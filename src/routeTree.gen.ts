@@ -16,6 +16,7 @@ import { Route as PlayersRouteImport } from './routes/players'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as TeamsRouteImport } from './routes/teams'
+import { Route as GamesHandCricketRouteImport } from './routes/games.hand-cricket'
 import { Route as LiveIdRouteImport } from './routes/live.$id'
 import { Route as MatchIdRouteImport } from './routes/match.$id'
 import { Route as MatchesIndexRouteImport } from './routes/matches.index'
@@ -59,6 +60,11 @@ const RulesRoute = RulesRouteImport.update({
 const TeamsRoute = TeamsRouteImport.update({
   id: '/teams',
   path: '/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GamesHandCricketRoute = GamesHandCricketRouteImport.update({
+  id: '/games/hand-cricket',
+  path: '/games/hand-cricket',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LiveIdRoute = LiveIdRouteImport.update({
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
+  '/games/hand-cricket': typeof GamesHandCricketRoute
   '/live/$id': typeof LiveIdRoute
   '/match/$id': typeof MatchIdRoute
   '/super-over/$id': typeof SuperOverIdRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
+  '/games/hand-cricket': typeof GamesHandCricketRoute
   '/live/$id': typeof LiveIdRoute
   '/match/$id': typeof MatchIdRoute
   '/super-over/$id': typeof SuperOverIdRoute
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/rules': typeof RulesRoute
   '/teams': typeof TeamsRoute
+  '/games/hand-cricket': typeof GamesHandCricketRoute
   '/live/$id': typeof LiveIdRoute
   '/match/$id': typeof MatchIdRoute
   '/super-over/$id': typeof SuperOverIdRoute
@@ -172,6 +181,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/rules'
     | '/teams'
+    | '/games/hand-cricket'
     | '/live/$id'
     | '/match/$id'
     | '/super-over/$id'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/rules'
     | '/teams'
+    | '/games/hand-cricket'
     | '/live/$id'
     | '/match/$id'
     | '/super-over/$id'
@@ -208,6 +219,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/rules'
     | '/teams'
+    | '/games/hand-cricket'
     | '/live/$id'
     | '/match/$id'
     | '/super-over/$id'
@@ -227,6 +239,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   RulesRoute: typeof RulesRoute
   TeamsRoute: typeof TeamsRoute
+  GamesHandCricketRoute: typeof GamesHandCricketRoute
   LiveIdRoute: typeof LiveIdRoute
   MatchIdRoute: typeof MatchIdRoute
   SuperOverIdRoute: typeof SuperOverIdRoute
@@ -287,6 +300,13 @@ declare module '@tanstack/react-router' {
       path: '/teams'
       fullPath: '/teams'
       preLoaderRoute: typeof TeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/games/hand-cricket': {
+      id: '/games/hand-cricket'
+      path: '/games/hand-cricket'
+      fullPath: '/games/hand-cricket'
+      preLoaderRoute: typeof GamesHandCricketRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/live/$id': {
@@ -363,6 +383,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   RulesRoute: RulesRoute,
   TeamsRoute: TeamsRoute,
+  GamesHandCricketRoute: GamesHandCricketRoute,
   LiveIdRoute: LiveIdRoute,
   MatchIdRoute: MatchIdRoute,
   SuperOverIdRoute: SuperOverIdRoute,
