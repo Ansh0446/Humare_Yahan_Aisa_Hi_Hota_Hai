@@ -7,6 +7,7 @@ import { useAppStore } from '@/lib/store';
 import { PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
 import { PhotoButton } from '@/components/gully/avatar';
 import { PlayerPickerSheet } from '@/components/gully/player-picker';
+import { LogoButton } from '@/components/gully/logo-picker';
 import { Label, PickList } from '@/components/gully/pickers';
 import { planInnings } from '@/lib/engine/innings';
 import { other, type MatchConfig, type Rules, type Side } from '@/lib/engine/types';
@@ -51,6 +52,7 @@ function NewMatch() {
     B: st.teams.find((t) => t.name === fixture?.teamB)?.players ?? [],
   }));
   const [bicchu, setBicchu] = useState('');
+  const [logos, setLogos] = useState<Record<Side, string | undefined>>({ A: undefined, B: undefined });
   /** Slot-roll shuffle: slots before `settled` show their final name, the rest flicker through names. */
   const [roll, setRoll] = useState<{ settled: number; tmp: string[]; final: string[] } | null>(null);
   const [picking, setPicking] = useState<{ side: Side | 'bicchu'; i: number } | null>(null);
@@ -153,8 +155,8 @@ function NewMatch() {
     );
     st.createMatch({ cfg, events: [{ t: 'start', inn: 1, striker: solo ? own('A')[0]! : striker, nonStriker: solo ? null : nonStriker || null, bowler }] });
     if (!solo) {
-      st.addTeam(cfg.teamA, own('A'));
-      st.addTeam(cfg.teamB, own('B'));
+      st.addTeam(cfg.teamA, own('A'), logos.A);
+      st.addTeam(cfg.teamB, own('B'), logos.B);
     }
     cfg.squads.A.concat(cfg.squads.B).forEach((p) => st.addPlayer(p));
     void nav({ to: '/live/$id', params: { id: cfg.id } });
@@ -225,7 +227,10 @@ function NewMatch() {
           {(solo ? [] : (['A', 'B'] as const)).map((s) => (
             <div key={s} className="mb-5">
               <Label>Team {s}</Label>
-              <input className="field" placeholder={`Team ${s} name`} value={s === 'A' ? teamA : teamB} onChange={(e) => (s === 'A' ? setTeamA : setTeamB)(e.target.value)} disabled={!!fixture} />
+              <div className="flex gap-2 items-center">
+                <LogoButton name={s === 'A' ? teamA : teamB} value={logos[s] ?? st.teams.find((t) => t.name === (s === 'A' ? teamA : teamB))?.logo} onChange={(v) => setLogos((l) => ({ ...l, [s]: v ?? undefined }))} />
+                <input className="field" placeholder={`Team ${s} name`} value={s === 'A' ? teamA : teamB} onChange={(e) => (s === 'A' ? setTeamA : setTeamB)(e.target.value)} disabled={!!fixture} />
+              </div>
               {!fixture && st.teams.length > 0 && (
                 <div className="chip-row mt-2">
                   {st.teams
@@ -237,6 +242,7 @@ function NewMatch() {
                         data-active={(s === 'A' ? teamA : teamB) === t.name}
                         onClick={() => {
                           (s === 'A' ? setTeamA : setTeamB)(t.name);
+                          setLogos((l) => ({ ...l, [s]: undefined }));
                           setNames((n) => ({ ...n, [s]: t.players }));
                           if (t.players.length > size) setSize(Math.min(15, t.players.length));
                         }}

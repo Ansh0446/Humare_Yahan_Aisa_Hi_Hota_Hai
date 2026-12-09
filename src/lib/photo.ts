@@ -28,3 +28,29 @@ export async function fileToAvatar(file: File, size = 128): Promise<string> {
   cleanup();
   return canvas.toDataURL('image/jpeg', 0.8);
 }
+
+/** A team logo: kept whole (no square crop) on a transparent PNG, at most `size` px on the long side. */
+export async function fileToLogo(file: File, size = 160): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Please pick an image file.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej(new Error('Could not read that image.'));
+      img.src = url;
+    });
+    const k = Math.min(1, size / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * k));
+    const h = Math.max(1, Math.round(img.height * k));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not process the image.');
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

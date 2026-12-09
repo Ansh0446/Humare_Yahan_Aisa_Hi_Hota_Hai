@@ -7,6 +7,8 @@ import type { Ev, MatchConfig, MatchRecord, Rules } from './engine/types';
 export interface SavedTeam {
   name: string;
   players: string[];
+  /** `crest:<id>:<#hex>` or an uploaded image (data URL). Missing = initials. */
+  logo?: string | undefined;
 }
 export interface Preset extends Rules {
   name: string;
@@ -74,7 +76,8 @@ interface AppState {
   players: string[];
   photos: Record<string, string>;
   setPhoto: (name: string, url: string | null) => void;
-  addTeam: (name: string, players?: string[]) => void;
+  addTeam: (name: string, players?: string[], logo?: string) => void;
+  setTeamLogo: (name: string, logo: string | null) => void;
   setTeamPlayers: (name: string, players: string[]) => void;
   removeTeam: (name: string) => void;
   addPlayer: (name: string) => void;
@@ -138,13 +141,18 @@ export const useAppStore = create<AppState>()(
           else delete photos[name];
           return { photos, players: url ? uniq([...s.players, name]) : s.players, ...stamp() };
         }),
-      addTeam: (name, players = []) =>
+      setTeamLogo: (name, logo) =>
+        set((s) => ({
+          teams: s.teams.map((t) => (t.name === name ? { name: t.name, players: t.players, ...(logo ? { logo } : {}) } : t)),
+          ...stamp(),
+        })),
+      addTeam: (name, players = [], logo) =>
         set((s) => {
           const n = name.trim();
           if (!n) return {};
           const exists = s.teams.some((t) => t.name === n);
           return {
-            teams: exists ? s.teams : [...s.teams, { name: n, players }],
+            teams: exists ? (logo ? s.teams.map((t) => (t.name === n ? { ...t, logo } : t)) : s.teams) : [...s.teams, { name: n, players, ...(logo ? { logo } : {}) }],
             players: uniq([...s.players, ...players]),
             ...stamp(),
           };

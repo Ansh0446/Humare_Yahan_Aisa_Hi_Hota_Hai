@@ -8,6 +8,8 @@ import type { BallItem, WagonShot } from '@/lib/engine/innings';
 import type { MatchView } from '@/lib/hooks';
 import { formatLabel, isSolo, sideName } from '@/lib/engine/types';
 import { SoloBoard } from './solo-board';
+import { LogoImage } from './crests';
+import { useAppStore } from '@/lib/store';
 
 export function Logo() {
   return (
@@ -36,6 +38,8 @@ export const initials = (name: string) =>
     .toUpperCase();
 
 export function TeamAvatar({ name, tone = '' }: { name: string; tone?: string }) {
+  const logo = useAppStore((s) => s.teams.find((t) => t.name === name)?.logo);
+  if (logo) return <span className="team-avatar" style={{ background: 'transparent' }}><LogoImage value={logo} size={32} /></span>;
   return <span className={`team-avatar ${tone}`}>{initials(name)}</span>;
 }
 

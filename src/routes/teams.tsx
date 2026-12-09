@@ -4,6 +4,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { ConfirmSheet, Empty, PageBar, TeamAvatar } from '@/components/gully/shared';
+import { LogoButton } from '@/components/gully/logo-picker';
 import { PlayerAvatar } from '@/components/gully/avatar';
 
 export const Route = createFileRoute('/teams')({ component: Teams });
@@ -28,7 +29,7 @@ function Teams() {
         <div key={t.name} className="flat-card mb-3">
           <div className="flex items-center justify-between mb-3">
             <span className="flex items-center gap-2 font-extrabold text-sm">
-              <TeamAvatar name={t.name} /> {t.name}
+              <LogoButton name={t.name} value={t.logo} onChange={(v) => st.setTeamLogo(t.name, v)} size={40} /> {t.name}
             </span>
             <Button variant="ghost" size="icon" aria-label={`Delete ${t.name}`} onClick={() => setDel(t.name)}>
               <Trash2 />

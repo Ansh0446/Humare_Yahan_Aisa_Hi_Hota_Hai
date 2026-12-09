@@ -9,8 +9,10 @@ import { BallChip, ConfirmSheet, Empty, Ground, GullySheet, PageBar } from '@/co
 import { Label, PickList } from '@/components/gully/pickers';
 import { testTarget, type MatchState, availableBatters, bowlerStatus, getBat, getBowl, oversLabel, planInnings, crr } from '@/lib/engine/innings';
 import { playSound, preloadSounds, soundForBall, winDecided } from '@/lib/sound';
+import { WinBar } from '@/components/gully/win-bar';
+import { winProbability } from '@/lib/engine/winprob';
 import { isSolo, isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
-import { poolLeft, sideTotal, soloRows } from '@/lib/engine/result';
+import { poolLeft, rankSolo, sideTotal, soloRows } from '@/lib/engine/result';
 import { BallSheet, OversSheet, RetireSheet, RulesSheet, SquadSheet, type SheetKind } from './live-sheets';
 import { cn } from '@/lib/utils';
 import { PlayerAvatar } from '@/components/gully/avatar';
@@ -65,6 +67,8 @@ export function LivePage({ id }: { id: string }) {
   const turnBatter = cur.batters[0]?.name ?? cfg.squads.A[cur.inn - 1] ?? '';
   const ballsLeft = Math.max(0, cur.maxBalls - cur.balls);
   const need = cur.target !== undefined ? Math.max(0, cur.target - cur.runs) : null;
+  const prob = winProbability(cfg, ms);
+  const soloBest = solo ? rankSolo(soloRows(cfg, ms)).find((r) => r.state !== 'waiting' && r.name !== turnBatter) : undefined;
   const rrr = need !== null && ballsLeft > 0 ? (need / ballsLeft) * 6 : 0;
   const bowl = cur.bowler ? getBowl(cur, cur.bowler) : undefined;
   const part = cur.part;
@@ -189,7 +193,12 @@ export function LivePage({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {need !== null && <p className="text-xs font-bold text-emerald mt-3">{need > 0 ? `Need ${need} off ${ballsLeft}` : 'Target reached'}</p>}
+        {need !== null && (
+          <div className="flex items-center gap-3 mt-3">
+            <p className="text-xs font-bold text-emerald shrink-0">{need > 0 ? `Need ${need} off ${ballsLeft}` : 'Target reached'}</p>
+            {prob && <WinBar prob={prob} nameA={sideName(cfg, 'A')} nameB={sideName(cfg, 'B')} />}
+          </div>
+        )}
       </div>
 
       <div className="chip-row mt-3">
@@ -202,6 +211,11 @@ export function LivePage({ id }: { id: string }) {
       {solo && (
         <div className="flat-card mt-3">
           <p className="eyebrow mb-2">Scores so far</p>
+          {soloBest && (
+            <p className="text-xs font-bold text-emerald mb-2">
+              {cur.runs > soloBest.runs ? `${turnBatter} leads` : `${soloBest.name} leads with ${soloBest.runs} · ${turnBatter} needs ${soloBest.runs - cur.runs + 1} to lead`}
+            </p>
+          )}
           {soloRows(cfg, ms).map((r) => (
             <div key={r.name} className={cn('flex justify-between text-xs py-1', r.state === 'batting' && 'font-extrabold')}>
               <span>{r.turn}. {r.name}{r.state === 'batting' ? ' *' : ''}</span>

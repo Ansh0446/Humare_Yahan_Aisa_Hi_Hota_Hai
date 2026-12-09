@@ -70,7 +70,7 @@ const schema = z.object({
   version: z.number(),
   exportedAt: z.number(),
   data: z.object({
-    teams: z.array(z.object({ name: z.string(), players: z.array(z.string()) })),
+    teams: z.array(z.object({ name: z.string(), players: z.array(z.string()), logo: z.string().optional() })),
     players: z.array(z.string()),
     matches: z.array(z.object({ cfg, events: z.array(ev) })),
     tournaments: z.array(tournament),
