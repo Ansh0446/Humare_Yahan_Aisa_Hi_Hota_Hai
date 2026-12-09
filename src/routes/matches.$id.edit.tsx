@@ -75,7 +75,7 @@ function EditMatch() {
       <PageBar title="Edit score" back="/matches" />
       <p className="rule-chip mb-4">Tap a ball to change its runs or type, or delete it. Totals, scorecard and stats update automatically.</p>
       {rec.cfg.status === 'completed' && (
-        <Button variant="secondary" className="w-full mb-4" onClick={() => { store.patchCfg(id, { status: 'live', completedAt: undefined }); void nav({ to: '/live/$id', params: { id } }); }}>
+        <Button variant="secondary" className="w-full mb-4" onClick={() => { store.patchCfg(id, { status: 'live', completedAt: undefined, noResult: undefined }); void nav({ to: '/live/$id', params: { id } }); }}>
           Reopen match for scoring
         </Button>
       )}

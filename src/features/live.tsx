@@ -32,7 +32,14 @@ export function LivePage({ id }: { id: string }) {
   const [pickA, setPickA] = useState<string | null>(null);
   const [pickB, setPickB] = useState<string | null>(null);
   const [pickBowl, setPickBowl] = useState<string | null>(null);
+  const [shotAt, setShotAt] = useState(-1);
+  const eventCount = () => useAppStore.getState().matches.find((m) => m.cfg.id === id)?.events.length ?? -1;
   const soundOn = useAppStore((s) => s.settings.sound !== false);
+  // an abandoned match that was reopened for scoring is live again, so the old 'No result' flag must not stick
+  const staleNoResult = !!rec && rec.cfg.status === 'live' && !!rec.cfg.noResult;
+  useEffect(() => {
+    if (staleNoResult) store.patchCfg(id, { noResult: undefined });
+  }, [staleNoResult, id]);
   useEffect(() => {
     if (soundOn) preloadSounds();
   }, [soundOn]);
@@ -82,11 +89,13 @@ export function LivePage({ id }: { id: string }) {
   const finishedFinal = cur.finished && !needNext;
   const forced: 'next' | 'final' | 'batter' | 'bowler' | null = needNext ? 'next' : finishedFinal ? 'final' : cur.needBatter ? 'batter' : cur.needBowler ? 'bowler' : null;
   const forcedKey = `${cur.inn}-${cur.balls}-${cur.wickets}-${forced}`;
-  const showForced = forced !== null && dismissed !== forcedKey;
+  // the shot sheet always comes first: a six off the last ball asks where it went, then the finish prompt follows
+  const showForced = forced !== null && dismissed !== forcedKey && sheet !== 'shot';
   const locked = forced !== null;
 
   const ball = (kind: BallKind, runs: number, wicket?: Wicket) => {
     d({ t: 'ball', inn: cur.inn, kind, runs, wicket });
+    setShotAt(eventCount());
     setSheet((kind === 'run' || kind === 'nb') && !wicket && (runs === 4 || runs === 6) && store.settings.askShot ? 'shot' : null);
     if (wicket) navigator.vibrate?.(60);
   };
@@ -275,7 +284,7 @@ export function LivePage({ id }: { id: string }) {
           ))}
         </div>
         <div className={cn('grid gap-2 touch-row', test ? 'grid-cols-4' : 'grid-cols-3')}>
-          <Button variant="secondary" size="touch" onClick={() => { store.undo(id); toast('Last ball undone'); }}>
+          <Button variant="secondary" size="touch" onClick={() => { store.undo(id); setSheet((x) => (x === 'shot' ? null : x)); toast('Last ball undone'); }}>
             <Undo2 /> Undo
           </Button>
           <Button variant="secondary" size="touch" disabled={cur.lone || !cur.nonStriker} onClick={() => d({ t: 'swap', inn: cur.inn })}>
@@ -291,7 +300,7 @@ export function LivePage({ id }: { id: string }) {
           )}
         </div>
       </div>
-      {locked && !showForced && (
+      {locked && !showForced && sheet !== 'shot' && (
         <Button variant="brand" className="w-full mt-3" onClick={() => setDismissed('')}>
           {forced === 'batter' ? 'Pick next batsman' : forced === 'bowler' ? 'Pick next bowler' : forced === 'next' ? 'Start next innings' : 'Finish match'}
         </Button>
@@ -328,7 +337,7 @@ export function LivePage({ id }: { id: string }) {
       )}
 
       <GullySheet open={sheet === 'shot' && !showForced} onClose={() => setSheet(null)} title="Where did it go?" description="Tap the ground to place the shot — it feeds the wagon wheel.">
-        <Ground runs={(() => { const b = cur.timeline.at(-1); return b ? (b.kind === 'nb' ? b.total - 1 : b.total) : 4; })()} onPick={(angle, dist) => { store.annotateLastBall(id, angle, dist); setTimeout(() => setSheet(null), 250); }} />
+        <Ground runs={(() => { const b = cur.timeline.at(-1); return b ? (b.kind === 'nb' ? b.total - 1 : b.total) : 4; })()} onPick={(angle, dist) => { if (eventCount() === shotAt) store.annotateLastBall(id, angle, dist); setTimeout(() => setSheet(null), 250); }} />
         <Button variant="secondary" size="touch" className="w-full" onClick={() => setSheet(null)}>
           Skip
         </Button>
@@ -414,7 +423,7 @@ export function LivePage({ id }: { id: string }) {
           <Button variant={tieSO ? 'secondary' : 'brand'} size="touch" onClick={finishMatch}>
             {tieSO ? 'Keep it a tie' : 'Finish match'}
           </Button>
-          <Button variant="ghost" onClick={() => { store.undo(id); setDismissed(''); }}>
+          <Button variant="ghost" onClick={() => { store.undo(id); setDismissed(''); setSheet((x) => (x === 'shot' ? null : x)); }}>
             <Undo2 /> Undo last ball
           </Button>
         </div>
