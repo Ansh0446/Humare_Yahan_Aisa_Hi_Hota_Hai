@@ -30,6 +30,8 @@ export function MatchPage({ id }: { id: string }) {
   const [tab, setTab] = useState('Summary');
   const [potmOpen, setPotmOpen] = useState(false);
   const [wagonInn, setWagonInn] = useState(1);
+  const [wagonRuns, setWagonRuns] = useState(0);
+  const [wagonBat, setWagonBat] = useState('');
   const [busy, setBusy] = useState(false);
   const shareRef = useRef<HTMLDivElement>(null);
 
@@ -288,15 +290,42 @@ export function MatchPage({ id }: { id: string }) {
               </Button>
             ))}
           </div>
-          <Ground shots={wagonSt?.wagon ?? []} />
-          <p className="text-[10px] text-muted-foreground text-center">
-            {wagonSt?.wagon.length ? `${wagonSt.wagon.length} shots placed` : 'No shots placed. Tap the ground after a boundary while scoring.'}
-          </p>
-          <div className="flex justify-center gap-3 text-[10px] mt-3">
-            <span className="text-muted-foreground">● 1–3</span>
-            <span className="text-blue">● four</span>
-            <span className="text-emerald">● six</span>
-          </div>
+          {(() => {
+            const all = wagonSt?.wagon ?? [];
+            const batters = [...new Set(all.map((x) => x.batter))];
+            const shown = all.filter((x) => (!wagonRuns || x.runs === wagonRuns) && (!wagonBat || x.batter === wagonBat));
+            return (
+              <>
+                {all.length > 0 && (
+                  <>
+                    <div className="chip-row mt-2">
+                      {[0, 1, 2, 3, 4, 6].map((r) => (
+                        <Button key={r} variant="chip" data-active={wagonRuns === r} onClick={() => setWagonRuns(r)}>
+                          {r === 0 ? 'All shots' : r === 4 ? 'Fours' : r === 6 ? 'Sixes' : `${r} run${r > 1 ? 's' : ''}`}
+                        </Button>
+                      ))}
+                    </div>
+                    {batters.length > 1 && (
+                      <div className="chip-row mt-1">
+                        <Button variant="chip" data-active={!wagonBat} onClick={() => setWagonBat('')}>
+                          Everyone
+                        </Button>
+                        {batters.map((b) => (
+                          <Button key={b} variant="chip" data-active={wagonBat === b} onClick={() => setWagonBat(b)}>
+                            {b}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                <Ground shots={shown} />
+                <p className="text-[10px] text-muted-foreground text-center mt-2">
+                  {all.length ? `${shown.length} of ${all.length} shots shown` : 'No shots placed. Tap the ground after a boundary while scoring.'}
+                </p>
+              </>
+            );
+          })()}
         </>
       )}
 

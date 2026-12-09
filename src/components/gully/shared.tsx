@@ -326,51 +326,7 @@ export function Worm({ series }: { series: WormSeries[] }) {
   );
 }
 
-const SHOT_COLORS: Record<number, string> = { 1: 'var(--muted-foreground)', 2: 'var(--amber)', 3: 'var(--violet)', 4: 'var(--blue)', 6: 'var(--emerald)' };
-
-/** Ground view. Angle 0 = straight down the ground (up); clockwise. */
-export function Ground({ shots = [], onPick }: { shots?: WagonShot[]; onPick?: (angle: number, dist: number) => void }) {
-  const [picked, setPicked] = useState<{ angle: number; dist: number } | null>(null);
-  const C = 120;
-  const pt = (angle: number, dist: number): [number, number] => {
-    const r = (angle * Math.PI) / 180;
-    return [C + Math.sin(r) * dist * (C - 6), C - Math.cos(r) * dist * (C - 6)];
-  };
-  const click = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onPick) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const dx = e.clientX - rect.left - rect.width / 2;
-    const dy = e.clientY - rect.top - rect.height / 2;
-    let angle = (Math.atan2(dx, -dy) * 180) / Math.PI;
-    if (angle < 0) angle += 360;
-    const dist = Math.min(1, Math.hypot(dx, dy) / (rect.width / 2));
-    setPicked({ angle, dist });
-    onPick(Math.round(angle), Math.max(0.15, Number(dist.toFixed(2))));
-  };
-  const lines = picked ? [{ batter: '', runs: 4, angle: picked.angle, dist: picked.dist }] : shots;
-  return (
-    <div
-      className={cn('ground', onPick && 'tap')}
-      role={onPick ? 'button' : 'img'}
-      tabIndex={onPick ? 0 : undefined}
-      aria-label={onPick ? 'Tap where the shot went' : 'Wagon wheel'}
-      onClick={click}
-      onKeyDown={(e) => {
-        if (onPick && (e.key === 'Enter' || e.key === ' ')) {
-          setPicked({ angle: 45, dist: 0.7 });
-          onPick(45, 0.7);
-        }
-      }}
-    >
-      <svg viewBox="0 0 240 240">
-        {lines.map((s, i) => {
-          const [px, py] = pt(s.angle, s.dist);
-          return <line key={i} x1={C} y1={C} x2={px} y2={py} stroke={SHOT_COLORS[s.runs] ?? 'var(--emerald)'} strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />;
-        })}
-      </svg>
-    </div>
-  );
-}
+export { Ground } from './wagon';
 
 export function BarRow({ label, value, max, right, tone = '', lead }: { label: string; value: number; max: number; right: ReactNode; tone?: string; lead?: ReactNode }) {
   return (

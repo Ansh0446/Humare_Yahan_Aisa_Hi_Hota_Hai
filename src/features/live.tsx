@@ -13,11 +13,12 @@ import { WinBar } from '@/components/gully/win-bar';
 import { winProbability } from '@/lib/engine/winprob';
 import { isSolo, isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
 import { poolLeft, rankSolo, sideTotal, soloRows } from '@/lib/engine/result';
+import { SquadViewSheet } from './squad-view';
 import { BallSheet, OversSheet, RetireSheet, RulesSheet, SquadSheet, type SheetKind } from './live-sheets';
 import { cn } from '@/lib/utils';
 import { PlayerAvatar } from '@/components/gully/avatar';
 
-type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'rules' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | 'declare' | null;
+type Sheet = SheetKind | 'retire' | 'overs' | 'squad' | 'squads' | 'rules' | 'bowler' | 'menu' | 'shot' | 'abandon' | 'end' | 'declare' | null;
 
 const testTargetFor = (ms: MatchState) => testTarget(ms.byInn, 4) ?? 0;
 
@@ -149,7 +150,11 @@ export function LivePage({ id }: { id: string }) {
       )}
 
       <div className="glass scoring-score rounded-3xl">
-        <p className="eyebrow mb-2">{solo ? `Solo · Turn ${cur.inn} of ${soloN}` : cur.isSuper ? 'Super over' : test ? `Test · Innings ${cur.inn} of 4` : `Innings ${cur.inn}`} {solo ? '' : ` · ${cfg.teamA} v ${cfg.teamB}`}</p>
+        <p className="eyebrow mb-2">{solo ? `Solo · Turn ${cur.inn} of ${soloN}` : cur.isSuper ? 'Super over' : test ? `Test · Innings ${cur.inn} of 4` : `Innings ${cur.inn}`} {solo ? '' : ' · '}{!solo && (
+            <button type="button" className="underline decoration-dotted underline-offset-2" onClick={() => setSheet('squads')}>
+              {cfg.teamA} v {cfg.teamB} ›
+            </button>
+          )}</p>
         <p className="big-score number-tick" key={`${cur.runs}-${cur.wickets}`}>
           {cur.runs}
           <span>/{cur.wickets}</span>
@@ -323,11 +328,13 @@ export function LivePage({ id }: { id: string }) {
       )}
 
       <GullySheet open={sheet === 'shot' && !showForced} onClose={() => setSheet(null)} title="Where did it go?" description="Tap the ground to place the shot — it feeds the wagon wheel.">
-        <Ground onPick={(angle, dist) => { store.annotateLastBall(id, angle, dist); setTimeout(() => setSheet(null), 250); }} />
+        <Ground runs={(() => { const b = cur.timeline.at(-1); return b ? (b.kind === 'nb' ? b.total - 1 : b.total) : 4; })()} onPick={(angle, dist) => { store.annotateLastBall(id, angle, dist); setTimeout(() => setSheet(null), 250); }} />
         <Button variant="secondary" size="touch" className="w-full" onClick={() => setSheet(null)}>
           Skip
         </Button>
       </GullySheet>
+
+      <SquadViewSheet open={sheet === 'squads'} cfg={cfg} ms={ms} onClose={() => setSheet(null)} />
 
       <GullySheet open={sheet === 'bowler'} onClose={() => setSheet(null)} title="Change bowler" description="Swap the bowler mid-over, for example if one is injured.">
         <PickList options={bowlers} value={cur.bowler} onChange={(n) => { d({ t: 'newBowler', inn: cur.inn, name: n }); setSheet(null); }} disabled={(n) => (n === cur.bowler ? null : n === cur.striker || n === cur.nonStriker ? 'batting' : bowlerStatus(cfg, cur, n, ms.squads) === 'limit' ? 'limit' : null)} />
