@@ -6,6 +6,7 @@ import { ChevronRight, Download, Moon, Shield, Trash2, Trophy, Upload, User, Use
 import { Button } from '@/components/ui/button';
 import { exportData, useAppStore, type BackupData } from '@/lib/store';
 import { buildBackup, downloadFile, parseBackup, previewImport, type ImportPreview } from '@/lib/backup';
+import { preloadSounds, unlockSound } from '@/lib/sound';
 import { PlayerAvatar } from '@/components/gully/avatar';
 import { ConfirmSheet, GullySheet, PageBar, Segment, Stepper, Toggle } from '@/components/gully/shared';
 
@@ -67,6 +68,13 @@ function More() {
       <Segment items={['system', 'light', 'dark']} value={st.theme} onChange={(v) => st.setTheme(v as 'system' | 'light' | 'dark')} />
 
       <p className="eyebrow mt-4 mb-2">Scoring</p>
+      <div className="rule-row flex justify-between items-center gap-3">
+        <div>
+          <p>Sound effects</p>
+          <small>Plays a sound on a six, a wicket, a bowled and a run out. Undo never plays one.</small>
+        </div>
+        <Toggle label="Sound effects" checked={s.sound !== false} onChange={(v) => { st.setSettings({ sound: v }); if (v) { unlockSound(); preloadSounds(); } }} />
+      </div>
       <div className="rule-row flex justify-between items-center gap-3">
         <div>
           <p>Ask shot direction</p>

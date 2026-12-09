@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { ChevronRight, MoreVertical, Undo2, ArrowLeftRight } from 'lucide-react';
@@ -8,6 +8,7 @@ import { useMatchView, useRecord } from '@/lib/hooks';
 import { BallChip, ConfirmSheet, Empty, Ground, GullySheet, PageBar } from '@/components/gully/shared';
 import { Label, PickList } from '@/components/gully/pickers';
 import { testTarget, type MatchState, availableBatters, bowlerStatus, getBat, getBowl, oversLabel, planInnings, crr } from '@/lib/engine/innings';
+import { playSound, preloadSounds, soundForBall, winDecided } from '@/lib/sound';
 import { isSolo, isTest, sideName, type BallKind, type Ev, type Wicket } from '@/lib/engine/types';
 import { poolLeft, sideTotal, soloRows } from '@/lib/engine/result';
 import { BallSheet, OversSheet, RetireSheet, RulesSheet, SquadSheet, type SheetKind } from './live-sheets';
@@ -28,6 +29,18 @@ export function LivePage({ id }: { id: string }) {
   const [pickA, setPickA] = useState<string | null>(null);
   const [pickB, setPickB] = useState<string | null>(null);
   const [pickBowl, setPickBowl] = useState<string | null>(null);
+  const soundOn = useAppStore((s) => s.settings.sound !== false);
+  useEffect(() => {
+    if (soundOn) preloadSounds();
+  }, [soundOn]);
+  // celebration when THIS session's last ball decides the match (queued after any ball sound, never on top of it)
+  const doneNow = view?.result.done ?? false;
+  const prevDone = useRef(doneNow);
+  useEffect(() => {
+    if (doneNow && !prevDone.current && soundOn && view && view.result.winner !== 'tie' && !rec?.cfg.noResult) playSound('win');
+    prevDone.current = doneNow;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneNow]);
 
   if (!rec || !view) return <Empty title="Match not found" text="It may have been deleted." />;
   if (rec.cfg.status === 'completed') return <Navigate to="/match/$id" params={{ id }} replace />;
@@ -36,7 +49,16 @@ export function LivePage({ id }: { id: string }) {
   const cur = ms.current;
   if (!cur) return <Empty title="Match not started" />;
 
-  const d = (...evs: Ev[]) => store.dispatch(id, ...evs);
+  const d = (...evs: Ev[]) => {
+    store.dispatch(id, ...evs);
+    // only a newly recorded ball makes a sound; undo and edits never do
+    if (soundOn) {
+      // the ball that wins the match plays ONLY the celebration, no six / wicket / run-out clip
+      const after = useAppStore.getState().matches.find((m) => m.cfg.id === id);
+      if (evs.some((e) => e.t === 'ball') && after && winDecided(after.cfg, after.events)) playSound('win');
+      else for (const e of evs) { if (e.t === 'ball') { const n = soundForBall(e); if (n) playSound(n); } else if (e.t === 'swap') playSound('swap'); }
+    }
+  };
   const test = isTest(cfg);
   const solo = isSolo(cfg);
   const soloN = cfg.squads.A.length;

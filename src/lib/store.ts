@@ -20,6 +20,8 @@ export interface Settings {
   ptsWin: number;
   ptsTie: number;
   askShot: boolean;
+  /** Six / wicket sound effects. Missing = on. */
+  sound?: boolean;
   defaultRules: Rules;
 }
 
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ptsWin: 2,
   ptsTie: 1,
   askShot: true,
+  sound: true,
   defaultRules: { lastManStands: true, oneTipOneHand: false, bowlerLimit: 2 },
 };
 
