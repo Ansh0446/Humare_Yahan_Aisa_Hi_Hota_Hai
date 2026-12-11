@@ -79,9 +79,6 @@ export function buildDemo(): BackupData {
     players: TEAMS.flatMap((t) => t.players),
     matches,
     tournaments: [tournament],
-    presets: [
-      { name: 'Classic gully', lastManStands: true, oneTipOneHand: false, bowlerLimit: 2 },
-      { name: 'Anything goes', lastManStands: true, oneTipOneHand: true, bowlerLimit: 0 },
-    ],
+    presets: [],
   };
 }

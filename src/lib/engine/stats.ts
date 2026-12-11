@@ -155,21 +155,63 @@ export interface MvpBreakdown {
   fielding: number;
 }
 
-export function mvpBreakdown(p: PlayerMatchStats): MvpBreakdown {
-  let batting = p.runs + p.fours + p.sixes * 2;
-  if (p.balls >= 6) {
-    const sr = (p.runs / p.balls) * 100;
-    if (sr > 150) batting += 2;
-    else if (sr > 120) batting += 1;
+/** What an average ball and an average wicket were worth in THIS match. Points are measured against it, so a fast 25 in a low-scoring game beats a slow 25 in a high-scoring one. */
+export interface MvpPar {
+  /** runs per legal ball over the whole match */
+  rpb: number;
+  /** runs the match produced per wicket */
+  runsPerWicket: number;
+  /** runs each side scored (for "carried the innings") */
+  teamRuns: Partial<Record<Side, number>>;
+}
+export const DEFAULT_PAR: MvpPar = { rpb: 1.2, runsPerWicket: 20, teamRuns: {} };
+
+export function matchPar(ms: MatchState): MvpPar {
+  let runs = 0, balls = 0, wkts = 0;
+  const teamRuns: Partial<Record<Side, number>> = {};
+  for (const st of ms.innings) {
+    if (st.isSuper) continue;
+    runs += st.runs;
+    balls += st.balls;
+    wkts += st.wickets;
+    teamRuns[st.battingSide] = (teamRuns[st.battingSide] ?? 0) + st.runs;
   }
-  if (p.batted && p.out && p.runs === 0 && p.balls > 0) batting -= 5;
-  let bowling = p.wickets * 20 + p.dots * 0.5 + p.maidens * 10;
-  if (p.bBalls >= 6) {
-    const econ = p.bRuns / (p.bBalls / 6);
-    if (econ < 6) bowling += 5;
-    else if (econ < 8) bowling += 2;
+  if (balls < 6) return DEFAULT_PAR;
+  return { rpb: runs / balls, runsPerWicket: wkts > 0 ? runs / wkts : Math.max(18, runs / 2), teamRuns };
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/**
+ * Impact based points. Nobody gets anything for being on the winning side: only what the player did, measured against the match itself.
+ *  - batting: runs + boundary bonus, plus/minus how far the runs were above or below what the balls were worth, plus a bonus for carrying the innings
+ *  - bowling: wickets, plus/minus runs saved or leaked against the match rate, dots and maidens
+ *  - fielding: catches, run outs, stumpings, scaled to the value of a wicket in this match
+ */
+export function mvpBreakdown(p: PlayerMatchStats, par: MvpPar = DEFAULT_PAR): MvpBreakdown {
+  const rpb = clamp(par.rpb, 0.5, 3);
+  const wicketValue = clamp(par.runsPerWicket * 0.9, 12, 26);
+
+  let batting = 0;
+  if (p.batted && (p.balls > 0 || p.runs > 0)) {
+    batting = p.runs + p.fours + p.sixes * 2;
+    batting += clamp((p.runs - p.balls * rpb) * 0.4, -8, 14);
+    const team = p.side ? par.teamRuns[p.side] ?? 0 : 0;
+    if (team > 0 && p.runs >= 15) {
+      const share = p.runs / team;
+      if (share >= 0.6) batting += 7;
+      else if (share >= 0.4) batting += 4;
+    }
+    if (p.out && p.runs === 0 && p.balls > 0) batting -= 5;
   }
-  const fielding = p.catches * 8 + p.runouts * 10 + p.stumpings * 10;
+
+  let bowling = 0;
+  if (p.bowled || p.bBalls > 0) {
+    bowling = p.wickets * wicketValue + p.dots * 0.3 + p.maidens * 8;
+    bowling += clamp((rpb * p.bBalls - p.bRuns) * 0.7, -10, 14);
+  }
+
+  const fielding = p.catches * wicketValue * 0.4 + p.runouts * wicketValue * 0.5 + p.stumpings * wicketValue * 0.5;
   const r = (n: number) => Math.round(n * 10) / 10;
   return { total: r(batting + bowling + fielding), batting: r(batting), bowling: r(bowling), fielding: r(fielding) };
 }
@@ -182,9 +224,10 @@ export interface MvpEntry {
 
 export function rankMvp(cfg: MatchConfig, ms: MatchState): MvpEntry[] {
   const stats = matchPlayerStats(cfg, ms);
+  const par = matchPar(ms);
   return Object.values(stats)
     .filter((p) => p.batted || p.bowled || p.catches || p.runouts || p.stumpings)
-    .map((p) => ({ name: p.name, stats: p, points: mvpBreakdown(p) }))
+    .map((p) => ({ name: p.name, stats: p, points: mvpBreakdown(p, par) }))
     .sort((a, b) => b.points.total - a.points.total || b.stats.wickets - a.stats.wickets || b.stats.runs - a.stats.runs);
 }
 

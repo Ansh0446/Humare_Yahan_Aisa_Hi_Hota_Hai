@@ -422,13 +422,6 @@ function NewMatch() {
 
       {kind === 'rules' && (
         <>
-          <div className="chip-row mb-2" hidden={solo}>
-            {st.presets.map((p) => (
-              <Button key={p.name} variant="chip" onClick={() => setRules({ lastManStands: p.lastManStands, oneTipOneHand: p.oneTipOneHand, bowlerLimit: Math.min(p.bowlerLimit, overs) })}>
-                {p.name}
-              </Button>
-            ))}
-          </div>
           <div className="rule-row flex justify-between gap-4" hidden={solo}>
             <div>
               <p>Last man stands</p>

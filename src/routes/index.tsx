@@ -1,12 +1,10 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMemo } from 'react';
-import { ArrowRight, Flame, Hand, Target, Trophy } from 'lucide-react';
+import { ArrowRight, Hand, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/lib/store';
 import { matchView } from '@/lib/hooks';
 import { Empty, MatchCard, Section } from '@/components/gully/shared';
-import { formatLabel, matchTitle } from '@/lib/engine/types';
-import { buildCareer } from '@/lib/engine/stats';
 import { pointsTable } from '@/lib/engine/tournament';
 
 export const Route = createFileRoute('/')({ component: Home });
@@ -35,11 +33,7 @@ function Home() {
   const userName = useAppStore((s) => s.settings.userName);
 
   const views = useMemo(() => matches.map(matchView), [matches]);
-  const live = views.filter((v) => v.live);
   const done = views.filter((v) => !v.live);
-  const career = useMemo(() => Object.values(buildCareer(matches)), [matches]);
-  const topRuns = [...career].sort((a, b) => b.runs - a.runs)[0];
-  const topWkts = [...career].sort((a, b) => b.wickets - a.wickets)[0];
   const t = tournaments[0];
   const leader = t ? pointsTable(t, matches)[0] : undefined;
 
@@ -75,21 +69,6 @@ function Home() {
         <h1>Ready for gully?</h1>
       </div>
 
-      {live.map((v) => (
-        <Link key={v.rec.cfg.id} to="/live/$id" params={{ id: v.rec.cfg.id }} className="live-card mb-3">
-          <div className="flex justify-between mb-4">
-            <span className="live-badge">LIVE</span>
-            <span className="text-[10px] text-muted-foreground">{formatLabel(v.rec.cfg)}</span>
-          </div>
-          <p className="text-xs font-bold mb-1">
-            {matchTitle(v.rec.cfg)}
-          </p>
-          <p className="score-number">{v.ms.current ? `${v.ms.current.runs}/${v.ms.current.wickets}` : '—'}</p>
-          <p className="text-[11px] text-muted-foreground mt-1">{v.summary}</p>
-          <span className="resume-button inline-flex items-center justify-center font-bold">Resume scoring</span>
-        </Link>
-      ))}
-
       <div className="start-card mt-3" style={{ background: 'linear-gradient(135deg, oklch(.25 .06 255), oklch(.32 .1 160))' }}>
         <p className="eyebrow">Next match</p>
         <h2>Start a new match</h2>
@@ -113,25 +92,6 @@ function Home() {
       )}
 
       <MiniGames />
-
-      <Section title="Overall" to="/stats" />
-      <div className="stats-strip">
-        <div>
-          <Target className="text-emerald" />
-          <strong>{done.length}</strong>
-          <span>Matches</span>
-        </div>
-        <div>
-          <Flame className="text-amber" />
-          <strong>{topRuns?.runs ?? 0}</strong>
-          <span className="block truncate px-1">{topRuns ? `Runs · ${topRuns.name.split(' ')[0]}` : 'Top runs'}</span>
-        </div>
-        <div>
-          <Trophy className="text-blue" />
-          <strong>{topWkts?.wickets ?? 0}</strong>
-          <span className="block truncate px-1">{topWkts ? `Wkts · ${topWkts.name.split(' ')[0]}` : 'Top wickets'}</span>
-        </div>
-      </div>
 
       {t && (
         <>

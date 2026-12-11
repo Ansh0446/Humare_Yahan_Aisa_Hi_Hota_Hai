@@ -8,6 +8,7 @@ import { econ, fmtDateTime, sr, useMatchView, useRecord } from '@/lib/hooks';
 import { BarRow, Empty, Ground, GullySheet, PageBar, Segment, TeamAvatar, Worm, type WormSeries } from '@/components/gully/shared';
 import { allPartnerships, extrasTotal, oversLabel, type InningsState } from '@/lib/engine/innings';
 import { playerOfMatch, rankMvp } from '@/lib/engine/stats';
+import { Wagon3D } from '@/components/gully/wagon3d';
 import { isSolo, isTest, matchTitle, sideName } from '@/lib/engine/types';
 import { SoloBoard } from '@/components/gully/solo-board';
 import { downloadMatchPdf } from '@/lib/pdf';
@@ -32,6 +33,7 @@ export function MatchPage({ id }: { id: string }) {
   const [wagonInn, setWagonInn] = useState(1);
   const [wagonRuns, setWagonRuns] = useState(0);
   const [wagonBat, setWagonBat] = useState('');
+  const [wagon3d, setWagon3d] = useState(false);
   const [busy, setBusy] = useState(false);
   const shareRef = useRef<HTMLDivElement>(null);
 
@@ -285,20 +287,23 @@ export function MatchPage({ id }: { id: string }) {
         <>
           <div className="chip-row">
             {ms.innings.map((st) => (
-              <Button key={st.inn} variant="chip" data-active={wagonSt?.inn === st.inn} onClick={() => setWagonInn(st.inn)}>
+              <Button key={st.inn} variant="chip" data-active={!wagon3d && wagonSt?.inn === st.inn} onClick={() => { setWagon3d(false); setWagonInn(st.inn); }}>
                 {lab(st)}
               </Button>
             ))}
+            <Button variant="chip" data-active={wagon3d} onClick={() => setWagon3d(true)}>
+              3D view
+            </Button>
           </div>
           {(() => {
-            const all = wagonSt?.wagon ?? [];
+            const all = wagon3d ? ms.innings.flatMap((x) => x.wagon) : wagonSt?.wagon ?? [];
             const batters = [...new Set(all.map((x) => x.batter))];
-            const shown = all.filter((x) => (!wagonRuns || x.runs === wagonRuns) && (!wagonBat || x.batter === wagonBat));
+            const shown = all.filter((x) => (wagon3d || !wagonRuns || x.runs === wagonRuns) && (!wagonBat || x.batter === wagonBat));
             return (
               <>
                 {all.length > 0 && (
                   <>
-                    <div className="chip-row mt-2">
+                    <div className="chip-row mt-2" hidden={wagon3d}>
                       {[0, 1, 2, 3, 4, 6].map((r) => (
                         <Button key={r} variant="chip" data-active={wagonRuns === r} onClick={() => setWagonRuns(r)}>
                           {r === 0 ? 'All shots' : r === 4 ? 'Fours' : r === 6 ? 'Sixes' : `${r} run${r > 1 ? 's' : ''}`}
@@ -319,7 +324,7 @@ export function MatchPage({ id }: { id: string }) {
                     )}
                   </>
                 )}
-                <Ground shots={shown} />
+                {wagon3d ? <Wagon3D shots={shown} /> : <Ground shots={shown} />}
                 <p className="text-[10px] text-muted-foreground text-center mt-2">
                   {all.length ? `${shown.length} of ${all.length} shots shown` : 'No shots placed. Tap the ground after a boundary while scoring.'}
                 </p>

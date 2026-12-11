@@ -54,10 +54,8 @@ export interface BackupData {
 
 type Theme = 'system' | 'light' | 'dark';
 
-const DEFAULT_PRESETS: Preset[] = [
-  { name: 'Classic gully', lastManStands: true, oneTipOneHand: false, bowlerLimit: 2 },
-  { name: 'Anything goes', lastManStands: true, oneTipOneHand: true, bowlerLimit: 0 },
-];
+/** Rule presets were removed from the app; the field stays only so old backups keep loading. */
+const DEFAULT_PRESETS: Preset[] = [];
 
 interface AppState {
   theme: Theme;

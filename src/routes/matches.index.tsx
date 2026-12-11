@@ -8,7 +8,7 @@ import { ConfirmSheet, Empty, MatchCard, SearchField } from '@/components/gully/
 
 export const Route = createFileRoute('/matches/')({ component: Matches });
 
-const FILTERS = ['All', 'Live', 'Completed', 'Tournament'];
+const FILTERS = ['All', 'Pending', 'Completed', 'Tournament'];
 
 function Matches() {
   const matches = useAppStore((s) => s.matches);
@@ -21,11 +21,22 @@ function Matches() {
   const list = views.filter((v) => {
     const c = v.rec.cfg;
     if (q && !`${c.teamA} ${c.teamB} ${c.venue ?? ''}`.toLowerCase().includes(q.toLowerCase())) return false;
-    if (f === 'Live') return v.live;
+    if (f === 'Pending') return v.live;
     if (f === 'Completed') return !v.live;
     if (f === 'Tournament') return !!c.tournamentId;
     return true;
   });
+
+  const pending = list.filter((v) => v.live);
+  const finished = list.filter((v) => !v.live);
+  const card = (v: (typeof list)[number]) => (
+    <div key={v.rec.cfg.id} className="relative">
+      <MatchCard view={v} />
+      <Button variant="ghost" size="icon" className="absolute right-2 bottom-2 text-muted-foreground" aria-label="Delete match" onClick={() => setTarget(v.rec.cfg.id)}>
+        <Trash2 />
+      </Button>
+    </div>
+  );
 
   return (
     <>
@@ -43,16 +54,21 @@ function Matches() {
       {list.length === 0 ? (
         <Empty title={matches.length ? 'No matches found' : 'No matches yet'} text="Start a match and it will show up here." />
       ) : (
-        <div className="space-y-3">
-          {list.map((v) => (
-            <div key={v.rec.cfg.id} className="relative">
-              <MatchCard view={v} />
-              <Button variant="ghost" size="icon" className="absolute right-2 bottom-2 text-muted-foreground" aria-label="Delete match" onClick={() => setTarget(v.rec.cfg.id)}>
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <>
+          {pending.length > 0 && (
+            <>
+              <p className="eyebrow mb-2">Pending · {pending.length}</p>
+              <p className="text-[11px] text-muted-foreground mb-3">Started but not finished. Open one to carry on scoring.</p>
+              <div className="space-y-3 mb-6">{pending.map(card)}</div>
+            </>
+          )}
+          {finished.length > 0 && (
+            <>
+              {pending.length > 0 && <p className="eyebrow mb-2">Completed · {finished.length}</p>}
+              <div className="space-y-3">{finished.map(card)}</div>
+            </>
+          )}
+        </>
       )}
       <ConfirmSheet
         open={!!target}
